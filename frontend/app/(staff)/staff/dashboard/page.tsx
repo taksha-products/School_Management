@@ -8,7 +8,7 @@ import { useAcademicYear } from "@/hooks/useAcademicYear";
 import { KpiStatCard } from "@/components/dashboard/KpiStatCard";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Card } from "@/components/ui/Card";
-import { canDo } from "@/lib/auth";
+import { canDo, getUser } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { formatINR } from "@/lib/utils";
 import type { DashboardSummary } from "@/types";
@@ -76,6 +76,24 @@ const StaffDashboardPage = (): JSX.Element => {
           </ul>
         </Card>
       )}
+      {!canDo("canViewReports") &&
+        !canDo("canCollectFees") &&
+        !canDo("canManageStudents") &&
+        !canDo("canManageBuses") && (
+          <Card>
+            <h3 className="font-semibold text-gray-900">
+              Welcome{getUser()?.name ? `, ${getUser()?.name}` : ""}
+            </h3>
+            <p className="mt-2 text-sm text-gray-600">
+              Your account is ready. Class tools such as attendance will appear here once your school
+              admin assigns your classes. Meanwhile you can update your details in{" "}
+              <Link href="/staff/profile" className="text-primary hover:underline">
+                My Profile
+              </Link>
+              .
+            </p>
+          </Card>
+        )}
     </PageWrapper>
   );
 };

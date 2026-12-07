@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 
 import type { StaffPermissions, UserRole } from "../models/User";
+import { checkSession, getSessionState, type SessionCheck } from "../services/sessionVersion";
 import { verifyAccessToken } from "../utils/jwt";
 
 export interface DecodedAuthUser {
@@ -43,12 +44,17 @@ const extractAccessToken = (req: Request): string | null => {
  * Authenticates requests via:
  * - Web: httpOnly `access_token` cookie
  * - Mobile: `Authorization: Bearer <accessToken>` **and** `x-api-client: mobile`
+ *
+ * After the signature check it confirms the token still matches the user's current
+ * session version, so deactivation and permission changes apply on the next request:
+ * - deactivated or deleted user: 401 `SESSION_REVOKED` (client signs out)
+ * - access changed since issue: 401 `TOKEN_EXPIRED` (client refreshes and retries)
  */
-export const auth = (
+export const auth = async (
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction
-): void => {
+): Promise<void> => {
   const token = extractAccessToken(req);
 
   if (!token) {
@@ -61,18 +67,9 @@ export const auth = (
     return;
   }
 
+  let decoded: ReturnType<typeof verifyAccessToken>;
   try {
-    const decoded = verifyAccessToken(token);
-    req.user = {
-      userId: decoded.userId,
-      role: decoded.role as UserRole,
-      organizationId: decoded.organizationId,
-      name: decoded.name,
-      phone: decoded.phone,
-      staffPermissions: decoded.staffPermissions ?? decoded.permissions,
-      parentStudentIds: decoded.parentStudentIds
-    };
-    next();
+    decoded = verifyAccessToken(token);
   } catch (error) {
     if (error instanceof jwt.TokenExpiredError) {
       res.status(401).json({
@@ -90,5 +87,47 @@ export const auth = (
       message: "Unauthorized: invalid token",
       code: "TOKEN_INVALID"
     });
+    return;
   }
+
+  let check: SessionCheck;
+  try {
+    check = checkSession(decoded.sessionVersion, await getSessionState(decoded.userId));
+  } catch (error) {
+    next(error);
+    return;
+  }
+
+  if (check === "revoked") {
+    res.status(401).json({
+      success: false,
+      data: null,
+      message: "Your session has ended. Please sign in again.",
+      code: "SESSION_REVOKED"
+    });
+    return;
+  }
+
+  if (check === "stale") {
+    // Same code as a normal expiry: clients already refresh on it, and the refresh
+    // issues a token with the user's current permissions.
+    res.status(401).json({
+      success: false,
+      data: null,
+      message: "Access changed; refresh your session",
+      code: "TOKEN_EXPIRED"
+    });
+    return;
+  }
+
+  req.user = {
+    userId: decoded.userId,
+    role: decoded.role as UserRole,
+    organizationId: decoded.organizationId,
+    name: decoded.name,
+    phone: decoded.phone,
+    staffPermissions: decoded.staffPermissions ?? decoded.permissions,
+    parentStudentIds: decoded.parentStudentIds
+  };
+  next();
 };

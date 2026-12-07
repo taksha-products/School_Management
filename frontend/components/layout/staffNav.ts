@@ -3,6 +3,7 @@ import {
   ChartNoAxesColumn,
   DollarSign,
   LayoutDashboard,
+  UserRound,
   Users,
   Wallet
 } from "lucide-react";
@@ -31,6 +32,8 @@ export const getStaffNavItems = (): NavEntry[] => {
   if (canDo("canManageBuses")) {
     items.push({ href: "/staff/buses", label: "Buses", icon: Bus });
   }
+
+  items.push({ href: "/staff/profile", label: "My Profile", icon: UserRound });
 
   return items;
 };

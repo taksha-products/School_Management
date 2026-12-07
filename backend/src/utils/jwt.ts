@@ -14,6 +14,8 @@ export interface AccessTokenPayload {
   staffPermissions?: StaffPermissions;
   parentStudentIds?: string[];
   permissions?: StaffPermissions;
+  /** The user's sessionVersion when the token was issued (missing on older tokens = 0). */
+  sessionVersion?: number;
   iat: number;
   exp: number;
 }
@@ -62,7 +64,8 @@ export const generateAccessToken = (user: IUser): string => {
     phone: user.phone,
     staffPermissions: user.staffPermissions,
     parentStudentIds: user.parentStudentIds?.map((id) => id.toString()),
-    permissions: user.staffPermissions
+    permissions: user.staffPermissions,
+    sv: user.sessionVersion ?? 0
   };
 
   return jwt.sign(payload, getJwtSecret(), { expiresIn: ACCESS_TOKEN_MAX_AGE_SECONDS });
@@ -91,7 +94,8 @@ export const generateRefreshToken = (existingFamily?: string): GeneratedRefreshT
  * @throws jwt.JsonWebTokenError | jwt.TokenExpiredError
  */
 export const verifyAccessToken = (token: string): AccessTokenPayload => {
-  const decoded = jwt.verify(token, getJwtSecret()) as JwtPayload & Omit<AccessTokenPayload, "iat" | "exp">;
+  const decoded = jwt.verify(token, getJwtSecret()) as JwtPayload &
+    Omit<AccessTokenPayload, "iat" | "exp" | "sessionVersion"> & { sv?: unknown };
 
   return {
     userId: decoded.userId,
@@ -102,6 +106,7 @@ export const verifyAccessToken = (token: string): AccessTokenPayload => {
     staffPermissions: decoded.staffPermissions,
     parentStudentIds: decoded.parentStudentIds,
     permissions: decoded.permissions,
+    sessionVersion: typeof decoded.sv === "number" ? decoded.sv : undefined,
     iat: decoded.iat ?? 0,
     exp: decoded.exp ?? 0
   };
