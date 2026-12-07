@@ -49,6 +49,37 @@ const organizationFeaturesSchema = new Schema<OrganizationFeatures>(
   { _id: false }
 );
 
+/**
+ * How the school takes attendance. Stored values are read through
+ * resolveAttendanceSettings (config/attendance.ts), which fills defaults.
+ */
+export interface OrgAttendanceSettings {
+  /** 1 = once a day, 2 = morning and afternoon. */
+  sessionsPerDay?: number;
+  morningLabel?: string;
+  afternoonLabel?: string;
+  /** Days with no attendance, 0 = Sunday … 6 = Saturday. */
+  weeklyOffDays?: number[];
+  /**
+   * When the admin switches between once and twice a day, the new mode starts the next
+   * school day: days before this date ("YYYY-MM-DD") use previousSessionsPerDay.
+   */
+  sessionsPerDayFrom?: string;
+  previousSessionsPerDay?: number;
+}
+
+const orgAttendanceSettingsSchema = new Schema<OrgAttendanceSettings>(
+  {
+    sessionsPerDay: { type: Number, enum: [1, 2] },
+    morningLabel: { type: String, trim: true, maxlength: 30 },
+    afternoonLabel: { type: String, trim: true, maxlength: 30 },
+    weeklyOffDays: { type: [Number], default: undefined },
+    sessionsPerDayFrom: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
+    previousSessionsPerDay: { type: Number, enum: [1, 2] }
+  },
+  { _id: false }
+);
+
 const orgGradeSchema = new Schema<OrgGradeEntry>(
   {
     label: { type: String, required: true, trim: true },
@@ -106,6 +137,7 @@ export interface IOrganization extends Document {
   currentAcademicYear?: string;
   institutionType: InstitutionType;
   grades: OrgGradeEntry[];
+  attendance?: OrgAttendanceSettings;
   features: OrganizationFeatures;
   featureOverrides: Map<string, boolean>;
   enabledFeatures: string[];
@@ -132,6 +164,7 @@ const organizationSchema = new Schema<IOrganization>(
       default: "school"
     },
     grades: { type: [orgGradeSchema], default: [] },
+    attendance: { type: orgAttendanceSettingsSchema },
     features: {
       type: organizationFeaturesSchema,
       default: defaultOrganizationFeatures

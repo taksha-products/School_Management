@@ -7,6 +7,8 @@ export interface StaffPermissions {
   canManageBuses: boolean;
 }
 
+export type StaffRole = "teacher" | "accountant" | "office" | "transport" | "custom";
+
 export interface AuthUser {
   userId: string;
   name: string;
@@ -15,10 +17,11 @@ export interface AuthUser {
   role: UserRole;
   organizationId: string | null;
   staffPermissions?: StaffPermissions;
+  staffRole?: StaffRole;
   parentStudentIds?: string[];
 }
 
-interface ApiUserPayload {
+export interface ApiUserPayload {
   id: string;
   name: string;
   email?: string;
@@ -26,6 +29,7 @@ interface ApiUserPayload {
   role: UserRole;
   organizationId: string | null;
   permissions?: StaffPermissions;
+  staffRole?: StaffRole;
   parentStudentIds?: string[];
 }
 
@@ -35,6 +39,22 @@ interface MeResponse {
 }
 
 let currentUser: AuthUser | null = null;
+const userListeners = new Set<(user: AuthUser | null) => void>();
+
+/**
+ * Runs `listener` whenever the signed-in user changes (sign-in, sign-out, or a session
+ * refresh that brought new permissions). Returns the unsubscribe function.
+ */
+export const subscribeUser = (listener: (user: AuthUser | null) => void): (() => void) => {
+  userListeners.add(listener);
+  return () => {
+    userListeners.delete(listener);
+  };
+};
+
+const notifyUserListeners = (): void => {
+  userListeners.forEach((listener) => listener(currentUser));
+};
 
 /**
  * Returns the in-memory authenticated user (never reads tokens from storage).
@@ -46,6 +66,7 @@ export const getUser = (): AuthUser | null => currentUser;
  */
 export const setUser = (user: AuthUser | null): void => {
   currentUser = user;
+  notifyUserListeners();
 };
 
 /**
@@ -53,6 +74,7 @@ export const setUser = (user: AuthUser | null): void => {
  */
 export const clearUser = (): void => {
   currentUser = null;
+  notifyUserListeners();
 };
 
 const mapApiUser = (user: ApiUserPayload): AuthUser => ({
@@ -63,6 +85,7 @@ const mapApiUser = (user: ApiUserPayload): AuthUser => ({
   role: user.role,
   organizationId: user.organizationId,
   staffPermissions: user.permissions,
+  staffRole: user.staffRole,
   parentStudentIds: user.parentStudentIds
 });
 
@@ -74,6 +97,7 @@ const mapMeData = (data: AuthUser): AuthUser => ({
   role: data.role,
   organizationId: data.organizationId ?? null,
   staffPermissions: data.staffPermissions,
+  staffRole: data.staffRole,
   parentStudentIds: data.parentStudentIds
 });
 
@@ -108,6 +132,31 @@ export const bootstrapSession = async (): Promise<AuthUser | null> => {
   } catch {
     clearUser();
     return null;
+  }
+};
+
+const sameAccess = (a: AuthUser | null, b: AuthUser | null): boolean =>
+  JSON.stringify([a?.userId, a?.role, a?.staffRole ?? null, a?.staffPermissions ?? null]) ===
+  JSON.stringify([b?.userId, b?.role, b?.staffRole ?? null, b?.staffPermissions ?? null]);
+
+/**
+ * Re-reads the user from the server and updates the in-memory copy when access changed.
+ * The route guard can renew a session on the server while navigating, so the browser
+ * would otherwise keep showing permissions from before an admin's change.
+ */
+export const syncSessionUser = async (): Promise<void> => {
+  if (!currentUser) {
+    return;
+  }
+  const { api } = await import("./api");
+  try {
+    const payload = (await api.get<MeResponse>("/api/auth/me")).data;
+    const fresh = payload.user ? mapApiUser(payload.user) : payload.data ? mapMeData(payload.data) : null;
+    if (fresh && !sameAccess(currentUser, fresh)) {
+      setUser({ ...fresh, email: fresh.email ?? currentUser?.email, staffRole: fresh.staffRole ?? currentUser?.staffRole });
+    }
+  } catch {
+    // The API client already handles expired or ended sessions.
   }
 };
 

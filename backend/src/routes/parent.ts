@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { Types } from "mongoose";
 
 import { auth, type AuthenticatedRequest } from "../middleware/auth";
 import { orgScope } from "../middleware/orgScope";
@@ -15,6 +16,7 @@ import {
   getParentBusView,
   resolveOwnedChild
 } from "../services/parentBusService";
+import { childAttendanceMonth, childrenAttendanceOn } from "../services/parentAttendance";
 import {
   getParentSupportInfo,
   listParentNotifications,
@@ -32,6 +34,7 @@ import {
 } from "../services/schoolFeeService";
 import { asyncHandler } from "../utils/asyncHandler";
 import { getScopedOrganizationId, orgFilter } from "../utils/orgFilter";
+import { monthRange, schoolToday } from "../utils/schoolDate";
 
 // Ensure Bus is registered for transport.busId populate.
 void Bus;
@@ -82,11 +85,17 @@ parentRouter.get(
       ? await getBusLiveStates(orgId, transports.map(busIdOf))
       : new Map<string, string>();
 
+    const today = schoolToday();
+    const attendance = await childrenAttendanceOn({ organizationId: orgId, studentIds: childIds, date: today });
+
     const data = children.map((child) => {
       const transport = transportByStudent.get(String(child._id));
+      const todays = attendance.get(String(child._id));
       const bus = transport?.busId as { busNumber?: string; routeName?: string } | null;
       return {
         ...child.toObject(),
+        /** Today's attendance at a glance; status is null until the class is marked. */
+        attendanceToday: { date: today, status: todays?.status ?? null, sessions: todays?.sessions ?? {} },
         transport: transport
           ? {
               busNumber: bus?.busNumber,
@@ -106,6 +115,36 @@ parentRouter.get(
       data,
       message: "Children fetched successfully"
     });
+  })
+);
+
+/** GET /api/parent/children/:studentId/attendance?month=YYYY-MM (default: this month) */
+parentRouter.get(
+  "/children/:studentId/attendance",
+  ...guard,
+  asyncHandler(async (req, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const studentId = String(req.params.studentId);
+    if (!Types.ObjectId.isValid(studentId) || !assertParentChild(authReq, studentId)) {
+      res.status(403).json({ success: false, data: null, message: "Forbidden: not your child" });
+      return;
+    }
+    const month = typeof req.query.month === "string" ? req.query.month : schoolToday().slice(0, 7);
+    const range = monthRange(month);
+    if (!range) {
+      res.status(400).json({ success: false, data: null, message: "Choose a valid month" });
+      return;
+    }
+    const data = await childAttendanceMonth({
+      organizationId: getScopedOrganizationId(authReq, res)!,
+      studentId,
+      ...range
+    });
+    if (!data) {
+      res.status(404).json({ success: false, data: null, message: "Organization not found" });
+      return;
+    }
+    res.json({ success: true, data: { month, today: schoolToday(), ...data }, message: "Attendance fetched" });
   })
 );
 

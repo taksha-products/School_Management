@@ -103,6 +103,7 @@ interface PublicUser {
   role: IUser["role"];
   organizationId: string | null;
   permissions?: IUser["staffPermissions"];
+  staffRole?: IUser["staffRole"];
   parentStudentIds?: string[];
 }
 
@@ -120,6 +121,7 @@ const toPublicUser = (user: IUser): PublicUser => ({
   role: user.role,
   organizationId: user.organizationId ? user.organizationId.toString() : null,
   permissions: user.staffPermissions,
+  staffRole: user.staffRole,
   parentStudentIds: user.parentStudentIds?.map((id) => id.toString())
 });
 
@@ -172,7 +174,7 @@ const persistRefreshToken = async (
  * Web: sets httpOnly cookies.
  * Mobile (`x-api-client: mobile`): returns tokens in the response body for Bearer auth.
  */
-const issueSession = async (
+export const issueSession = async (
   user: IUser,
   req: AuthenticatedRequest,
   res: Parameters<typeof setAuthCookies>[0],
@@ -282,6 +284,9 @@ authRouter.post(
         return;
       }
     }
+
+    // Best effort: a failure here must not block the sign-in.
+    void User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } }).catch(() => undefined);
 
     try {
       if (user.twoFactorEnabled) {
@@ -551,6 +556,7 @@ const meHandler = asyncHandler(async (req, res) => {
       role: authReq.user.role,
       organizationId: authReq.user.organizationId,
       permissions: authReq.user.staffPermissions,
+      staffRole: authReq.user.staffRole,
       parentStudentIds: authReq.user.parentStudentIds
     }
   });
@@ -609,7 +615,7 @@ authRouter.post(
     }
 
     const user = await User.findById(userId).select(
-      "+twoFactorSecret +backupCodes twoFactorEnabled email name role organizationId staffPermissions parentStudentIds isActive"
+      "+twoFactorSecret +backupCodes twoFactorEnabled email name role organizationId staffPermissions staffRole parentStudentIds isActive sessionVersion"
     );
 
     if (!user || !user.isActive || !user.twoFactorEnabled || !user.twoFactorSecret) {

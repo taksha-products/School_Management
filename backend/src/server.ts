@@ -35,6 +35,11 @@ import bulkRouter from "./routes/bulk";
 import transportRouter from "./routes/transport";
 import paymentsRouter, { paymentsWebhookRouter } from "./routes/payments";
 import { gpsRouter, traccarWebhookRouter } from "./routes/gps";
+import { orgClassesRouter } from "./routes/org/classes";
+import { orgStaffRouter } from "./routes/org/staff";
+import { attendanceRouter } from "./routes/attendance";
+import { passwordRouter } from "./routes/password";
+import { staffSelfRouter } from "./routes/staffSelf";
 import { requireFeature } from "./middleware/featureFlag";
 import { auth, type AuthenticatedRequest } from "./middleware/auth";
 import { require2FA } from "./middleware/require2FA";
@@ -155,6 +160,7 @@ app.get("/api/health", (_req, res) => {
   res.json({ success: true, status: "ok" });
 });
 
+app.use("/api/auth/password", passwordRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/org/theme", orgThemeRouter);
 app.use("/api/admin/settings/branding", adminBrandingRouter);
@@ -162,6 +168,10 @@ app.use("/api/superadmin/organizations", auth, require2FA, superAdminOrganizatio
 app.use("/api/superadmin/dashboard", auth, require2FA, superAdminDashboardRouter);
 app.use("/api/superadmin/users", auth, require2FA, superAdminUsersRouter);
 app.use("/api/org/users", orgUsersRouter);
+app.use("/api/org/staff", orgStaffRouter);
+app.use("/api/org/classes", orgClassesRouter);
+app.use("/api/attendance", noStore, attendanceRouter);
+app.use("/api/staff/me", noStore, staffSelfRouter);
 app.use("/api/org/organization", orgOrganizationRouter);
 app.use("/api/org/notifications", orgNotificationsRouter);
 app.use("/api/organizations", organizationsRouter);

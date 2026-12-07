@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Bus,
+  ClipboardCheck,
   Coins,
   LayoutDashboard,
   MapPin,
@@ -15,6 +16,7 @@ import type { AdminNavIcon } from "./adminNav";
 export const adminNavIconMap: Record<AdminNavIcon, LucideIcon> = {
   LayoutDashboard,
   Users,
+  ClipboardCheck,
   Coins,
   Bus,
   MapPin,

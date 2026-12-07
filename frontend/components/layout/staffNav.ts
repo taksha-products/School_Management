@@ -1,8 +1,10 @@
 import {
   Bus,
   ChartNoAxesColumn,
+  ClipboardCheck,
   DollarSign,
   LayoutDashboard,
+  UserRound,
   Users,
   Wallet
 } from "lucide-react";
@@ -15,6 +17,11 @@ export const getStaffNavItems = (): NavEntry[] => {
   const items: NavEntry[] = [
     { href: "/staff/dashboard", label: "Dashboard", icon: LayoutDashboard }
   ];
+
+  // Class teachers, subject teachers and substitutes all have the Teacher role.
+  if (user?.staffRole === "teacher") {
+    items.push({ href: "/staff/classes", label: "My Classes", icon: ClipboardCheck });
+  }
 
   if (canDo("canCollectFees")) {
     items.push(
@@ -31,6 +38,8 @@ export const getStaffNavItems = (): NavEntry[] => {
   if (canDo("canManageBuses")) {
     items.push({ href: "/staff/buses", label: "Buses", icon: Bus });
   }
+
+  items.push({ href: "/staff/profile", label: "My Profile", icon: UserRound });
 
   return items;
 };
