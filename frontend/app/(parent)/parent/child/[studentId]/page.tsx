@@ -2,11 +2,12 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useState, type JSX } from "react";
 import { ArrowLeft, Bus, Navigation } from "lucide-react";
 
 import { useAcademicYear } from "@/hooks/useAcademicYear";
+import { ChildAttendance } from "@/components/parent/ChildAttendance";
 import { ReceiptDownload } from "@/components/payments/ReceiptDownload";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -35,7 +36,8 @@ interface DueItem {
   status: string;
 }
 
-type Tab = "dues" | "history" | "transport";
+type Tab = "dues" | "history" | "attendance" | "transport";
+const TABS: readonly Tab[] = ["dues", "history", "attendance", "transport"];
 
 const statusLabel = (status: string): string => {
   switch (status) {
@@ -57,7 +59,11 @@ const ChildFeesPage = (): JSX.Element => {
   const { showToast } = useToast();
   const { isLoaded, openCheckout } = useRazorpay();
   const { displayLabel, brandColor } = useOrgTheme();
-  const [tab, setTab] = useState<Tab>("dues");
+  // ?tab=attendance opens a tab directly (used by absence alerts).
+  const requestedTab = useSearchParams().get("tab");
+  const [tab, setTab] = useState<Tab>(
+    TABS.includes(requestedTab as Tab) ? (requestedTab as Tab) : "dues"
+  );
   const [payingKey, setPayingKey] = useState<string | null>(null);
   const [lastReceipt, setLastReceipt] = useState<string | null>(null);
 
@@ -184,6 +190,7 @@ const ChildFeesPage = (): JSX.Element => {
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: "dues", label: "Dues" },
     { id: "history", label: "History" },
+    { id: "attendance", label: "Attendance" },
     { id: "transport", label: "Bus" }
   ];
 
@@ -227,7 +234,7 @@ const ChildFeesPage = (): JSX.Element => {
         </div>
       )}
 
-      <div className="mt-5 mb-4 flex gap-2">
+      <div className="mt-5 mb-4 flex gap-2 overflow-x-auto">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -325,6 +332,8 @@ const ChildFeesPage = (): JSX.Element => {
           )}
         </Card>
       ) : null}
+
+      {tab === "attendance" ? <ChildAttendance studentId={params.studentId} /> : null}
 
       {tab === "transport" ? (
         <Card className="rounded-2xl p-5">

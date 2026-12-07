@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Settings, Shield, UserCog, UsersRound } from "lucide-react";
+import { ClipboardCheck, Settings, Shield, UserCog, UsersRound } from "lucide-react";
 
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Card } from "@/components/ui/Card";
@@ -18,6 +18,12 @@ const cards = [
     description: "Link parents to students and manage parent portal access.",
     href: "/admin/settings/parents",
     icon: UsersRound
+  },
+  {
+    title: "Attendance",
+    description: "Once or twice a day, session names and weekly off days.",
+    href: "/admin/settings/attendance",
+    icon: ClipboardCheck
   },
   {
     title: "Organization",

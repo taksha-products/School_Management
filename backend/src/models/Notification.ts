@@ -6,6 +6,7 @@ export type NotificationType =
   | "fee"
   | "bus"
   | "marks"
+  | "attendance"
   | "other";
 
 export interface INotification extends Document {
@@ -18,6 +19,11 @@ export interface INotification extends Document {
   createdBy: Types.ObjectId | null;
   publishedAt: Date;
   isActive: boolean;
+  /**
+   * Set on notifications the system raises itself (e.g. an absence alert), so raising the
+   * same one again updates it instead of sending a duplicate.
+   */
+  sourceKey?: string;
 }
 
 const notificationSchema = new Schema<INotification>(
@@ -27,13 +33,14 @@ const notificationSchema = new Schema<INotification>(
     body: { type: String, required: true, trim: true, maxlength: 4000 },
     type: {
       type: String,
-      enum: ["general", "announcement", "fee", "bus", "marks", "other"],
+      enum: ["general", "announcement", "fee", "bus", "marks", "attendance", "other"],
       default: "general"
     },
     studentIds: [{ type: Schema.Types.ObjectId, ref: "Student" }],
     createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     publishedAt: { type: Date, default: Date.now },
-    isActive: { type: Boolean, default: true }
+    isActive: { type: Boolean, default: true },
+    sourceKey: { type: String }
   },
   { timestamps: true }
 );
@@ -41,5 +48,9 @@ const notificationSchema = new Schema<INotification>(
 notificationSchema.index({ organizationId: 1, publishedAt: -1 });
 notificationSchema.index({ organizationId: 1, isActive: 1, publishedAt: -1 });
 notificationSchema.index({ organizationId: 1, studentIds: 1 });
+notificationSchema.index(
+  { organizationId: 1, sourceKey: 1 },
+  { unique: true, partialFilterExpression: { sourceKey: { $type: "string" } } }
+);
 
 export const Notification = model<INotification>("Notification", notificationSchema);

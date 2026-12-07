@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 
-import type { IUser, StaffPermissions } from "../models/User";
+import type { IUser, StaffPermissions, StaffRole } from "../models/User";
 import { ACCESS_TOKEN_MAX_AGE_SECONDS, PRE_AUTH_MAX_AGE_SECONDS } from "./authConstants";
 import { hashToken } from "./tokenHash";
 
@@ -12,6 +12,8 @@ export interface AccessTokenPayload {
   name: string;
   phone?: string;
   staffPermissions?: StaffPermissions;
+  /** Staff only: teacher, accountant, … (used for menus; access is checked in the database). */
+  staffRole?: StaffRole;
   parentStudentIds?: string[];
   permissions?: StaffPermissions;
   /** The user's sessionVersion when the token was issued (missing on older tokens = 0). */
@@ -63,6 +65,7 @@ export const generateAccessToken = (user: IUser): string => {
     name: user.name,
     phone: user.phone,
     staffPermissions: user.staffPermissions,
+    staffRole: user.role === "staff" ? (user.staffRole ?? undefined) : undefined,
     parentStudentIds: user.parentStudentIds?.map((id) => id.toString()),
     permissions: user.staffPermissions,
     sv: user.sessionVersion ?? 0
@@ -104,6 +107,7 @@ export const verifyAccessToken = (token: string): AccessTokenPayload => {
     name: decoded.name,
     phone: decoded.phone,
     staffPermissions: decoded.staffPermissions,
+    staffRole: decoded.staffRole,
     parentStudentIds: decoded.parentStudentIds,
     permissions: decoded.permissions,
     sessionVersion: typeof decoded.sv === "number" ? decoded.sv : undefined,

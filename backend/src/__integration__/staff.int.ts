@@ -4,17 +4,11 @@
  * checks run on their database fallback.
  */
 import assert from "node:assert/strict";
-import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, it } from "node:test";
 
-process.env.JWT_SECRET = "integration-access-secret";
-process.env.JWT_REFRESH_SECRET = "integration-refresh-secret";
-process.env.COOKIE_SECURE = "false";
+import { buildApp, Client, login, startTestServer } from "./harness";
 
 import bcrypt from "bcryptjs";
-import cookieParser from "cookie-parser";
-import express from "express";
-import { MongoMemoryServer } from "mongodb-memory-server";
 import mongoose, { Types } from "mongoose";
 
 import { Organization } from "../models/Organization";
@@ -28,98 +22,19 @@ import { passwordRouter } from "../routes/password";
 import { staffSelfRouter } from "../routes/staffSelf";
 import { hashToken } from "../utils/tokenHash";
 
-// ---------------------------------------------------------------------------------------
-// Test app and HTTP helpers
-// ---------------------------------------------------------------------------------------
-
-const buildApp = () => {
-  const app = express();
-  app.set("trust proxy", 1);
-  app.use(express.json());
-  app.use(cookieParser());
-  app.use("/api/auth/password", passwordRouter);
-  app.use("/api/auth", authRouter);
-  app.use("/api/org/users", orgUsersRouter);
-  app.use("/api/org/staff", orgStaffRouter);
-  app.use("/api/staff/me", staffSelfRouter);
-  // Mirrors the duplicate-key branch of the server's error handler.
-  app.use(
-    (err: Error & { code?: number }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-      if (err.code === 11000) {
-        res.status(400).json({ success: false, message: "already exists" });
-        return;
-      }
-      res.status(500).json({ success: false, message: err.message });
-    }
-  );
-  return app;
-};
-
-let baseUrl = "";
-let ipCounter = 0;
-
-/** A cookie jar for one browser. Each client gets its own IP so rate limits don't collide. */
-class Client {
-  private cookies = new Map<string, string>();
-  private readonly ip = `10.0.${Math.floor(++ipCounter / 250)}.${ipCounter % 250}`;
-
-  async request(method: string, path: string, body?: unknown) {
-    const headers: Record<string, string> = { "x-forwarded-for": this.ip };
-    if (body !== undefined) headers["content-type"] = "application/json";
-    if (this.cookies.size > 0) {
-      headers.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
-    }
-    const response = await fetch(`${baseUrl}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body)
-    });
-    for (const line of response.headers.getSetCookie()) {
-      const [pair] = line.split(";");
-      const index = pair!.indexOf("=");
-      const name = pair!.slice(0, index);
-      const value = pair!.slice(index + 1);
-      if (!value || /Expires=Thu, 01 Jan 1970/i.test(line) || /Max-Age=0/i.test(line)) {
-        this.cookies.delete(name);
-      } else {
-        this.cookies.set(name, value);
-      }
-    }
-    const text = await response.text();
-    let json: Record<string, any> = {};
-    try {
-      json = text ? JSON.parse(text) : {};
-    } catch {
-      json = { raw: text };
-    }
-    return { status: response.status, body: json };
-  }
-
-  get = (path: string) => this.request("GET", path);
-  post = (path: string, body: unknown = {}) => this.request("POST", path, body);
-  put = (path: string, body: unknown = {}) => this.request("PUT", path, body);
-
-  /** Copy of the cookies, to replay an old session later. */
-  snapshot(): Client {
-    const copy = new Client();
-    copy.cookies = new Map(this.cookies);
-    (copy as unknown as { ip: string }).ip = this.ip;
-    return copy;
-  }
-}
-
-const login = async (email: string, password: string) => {
-  const client = new Client();
-  const res = await client.post("/api/auth/login", { email, password });
-  return { client, res };
-};
+const app = buildApp((a) => {
+  a.use("/api/auth/password", passwordRouter);
+  a.use("/api/auth", authRouter);
+  a.use("/api/org/users", orgUsersRouter);
+  a.use("/api/org/staff", orgStaffRouter);
+  a.use("/api/staff/me", staffSelfRouter);
+});
 
 // ---------------------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------------------
 
-let mongo: MongoMemoryServer;
-let server: ReturnType<ReturnType<typeof buildApp>["listen"]>;
+let stopServer: () => Promise<void>;
 let orgA: Types.ObjectId;
 let orgB: Types.ObjectId;
 
@@ -174,17 +89,11 @@ const activeStaff = async (admin: Client, password = "teach2026", overrides: Rec
 };
 
 before(async () => {
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri());
-  await Promise.all([User.syncIndexes(), PasswordToken.syncIndexes(), RefreshToken.syncIndexes()]);
-  server = buildApp().listen(0);
-  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  stopServer = await startTestServer(app, [User, PasswordToken, RefreshToken]);
 });
 
 after(async () => {
-  server?.close();
-  await mongoose.disconnect();
-  await mongo?.stop();
+  await stopServer?.();
 });
 
 beforeEach(seed);
@@ -307,7 +216,7 @@ describe("adding staff and accepting the invite", () => {
         staffRole: "teacher",
         ...(employeeId ? { staffProfile: { employeeId } } : {})
       });
-    const idOf = (res: { body: { data: { staff: { staffProfile: { employeeId: string } } } } }) =>
+    const idOf = (res: { body: Record<string, any> }): string =>
       res.body.data.staff.staffProfile.employeeId;
 
     assert.equal((await admin.get("/api/org/staff/next-employee-id")).body.data.employeeId, "SAEMP0001");

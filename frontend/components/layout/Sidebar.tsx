@@ -141,103 +141,122 @@ const LegacySidebar = ({
   brand,
   roleBadge,
   collapsed,
-  whiteLabel = false
+  whiteLabel = false,
+  mobileOpen = false,
+  onMobileClose
 }: {
   items: NavEntry[];
   brand: string;
   roleBadge?: string;
   collapsed: boolean;
   whiteLabel?: boolean;
+  mobileOpen?: boolean;
+  /** When given, the menu slides in over the page on phones instead of taking up width. */
+  onMobileClose?: () => void;
 }): JSX.Element => {
   const pathname = usePathname();
   const user = getUser();
+  const slidesOnMobile = onMobileClose !== undefined;
 
   return (
-    <aside
-      className={cn(
-        "flex h-full shrink-0 flex-col border-r border-gray-200 bg-white transition-[width] duration-200",
-        collapsed ? "w-14" : "w-60"
+    <>
+      {slidesOnMobile && mobileOpen && (
+        <div
+          aria-hidden="true"
+          onClick={onMobileClose}
+          className="fixed inset-0 z-40 bg-black/40 md:hidden"
+        />
       )}
-    >
-      <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-gray-200 px-5">
-        {whiteLabel ? (
-          <BrandLogo compact={collapsed} />
-        ) : (
-          <>
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary">
-              <Bus className="h-4 w-4 text-white" strokeWidth={2.5} />
-            </div>
-            {!collapsed && (
-              <div>
-                <p className="text-lg font-bold text-gray-900">{brand}</p>
-                {roleBadge && (
-                  <span className="mt-0.5 inline-block rounded-full bg-primary-100 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                    {roleBadge}
-                  </span>
-                )}
-              </div>
-            )}
-          </>
+      <aside
+        className={cn(
+          "flex h-full shrink-0 flex-col border-r border-gray-200 bg-white transition-[width,transform] duration-200",
+          collapsed ? "w-14" : "w-60",
+          slidesOnMobile &&
+            "fixed inset-y-0 left-0 z-50 md:relative md:z-auto md:translate-x-0",
+          slidesOnMobile && (mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0")
         )}
-      </div>
-      <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
-        {items.map((entry, index) => {
-          if ("type" in entry && entry.type === "divider") {
-            if (collapsed) return null;
-            return (
-              <p
-                key={`divider-${entry.label}-${index}`}
-                className="px-2 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wider text-gray-400"
-              >
-                {entry.label}
-              </p>
-            );
-          }
-          if ("type" in entry) return null;
-          const { href, label, icon: Icon } = entry;
-          const active = pathname === href || pathname.startsWith(`${href}/`);
-          return (
-            <Link
-              key={href}
-              href={href}
-              title={collapsed ? label : undefined}
-              className={cn(
-                "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-all duration-150",
-                active
-                  ? "bg-primary-50 font-medium text-primary shadow-[inset_3px_0_0_0_var(--brand-color)]"
-                  : "text-gray-700 hover:bg-gray-50 hover:text-primary"
+      >
+        <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-gray-200 px-5">
+          {whiteLabel ? (
+            <BrandLogo compact={collapsed} />
+          ) : (
+            <>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary">
+                <Bus className="h-4 w-4 text-white" strokeWidth={2.5} />
+              </div>
+              {!collapsed && (
+                <div>
+                  <p className="text-lg font-bold text-gray-900">{brand}</p>
+                  {roleBadge && (
+                    <span className="mt-0.5 inline-block rounded-full bg-primary-100 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                      {roleBadge}
+                    </span>
+                  )}
+                </div>
               )}
-            >
-              <Icon
-                className={cn("h-[18px] w-[18px] shrink-0", active ? "text-primary" : "text-gray-500")}
-              />
-              {!collapsed && <span>{label}</span>}
-            </Link>
-          );
-        })}
-      </nav>
-      {!collapsed && user && (
-        <div className="border-t border-gray-200 p-3">
-          <div className="flex items-center gap-3 rounded-lg px-2 py-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-100 text-sm font-medium text-primary">
-              {userInitials(user.name)}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-gray-900">{user.name}</p>
-              <p className="truncate text-xs capitalize text-gray-500">{user.role.replace(/([A-Z])/g, " $1").trim()}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-50"
-          >
-            <LogOut className="h-4 w-4" />
-            Log out
-          </button>
+            </>
+          )}
         </div>
-      )}
-    </aside>
+        <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
+          {items.map((entry, index) => {
+            if ("type" in entry && entry.type === "divider") {
+              if (collapsed) return null;
+              return (
+                <p
+                  key={`divider-${entry.label}-${index}`}
+                  className="px-2 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wider text-gray-400"
+                >
+                  {entry.label}
+                </p>
+              );
+            }
+            if ("type" in entry) return null;
+            const { href, label, icon: Icon } = entry;
+            const active = pathname === href || pathname.startsWith(`${href}/`);
+            return (
+              <Link
+                key={href}
+                href={href}
+                onClick={onMobileClose}
+                title={collapsed ? label : undefined}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-all duration-150",
+                  active
+                    ? "bg-primary-50 font-medium text-primary shadow-[inset_3px_0_0_0_var(--brand-color)]"
+                    : "text-gray-700 hover:bg-gray-50 hover:text-primary"
+                )}
+              >
+                <Icon
+                  className={cn("h-[18px] w-[18px] shrink-0", active ? "text-primary" : "text-gray-500")}
+                />
+                {!collapsed && <span>{label}</span>}
+              </Link>
+            );
+          })}
+        </nav>
+        {!collapsed && user && (
+          <div className="border-t border-gray-200 p-3">
+            <div className="flex items-center gap-3 rounded-lg px-2 py-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-100 text-sm font-medium text-primary">
+                {userInitials(user.name)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-gray-900">{user.name}</p>
+                <p className="truncate text-xs capitalize text-gray-500">{user.role.replace(/([A-Z])/g, " $1").trim()}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-50"
+            >
+              <LogOut className="h-4 w-4" />
+              Log out
+            </button>
+          </div>
+        )}
+      </aside>
+    </>
   );
 };
 
@@ -416,6 +435,8 @@ export const Sidebar = ({
         roleBadge={roleBadge}
         collapsed={collapsed}
         whiteLabel={whiteLabel}
+        mobileOpen={mobileOpen}
+        onMobileClose={onMobileClose}
       />
     );
   }

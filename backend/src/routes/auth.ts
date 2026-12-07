@@ -556,6 +556,7 @@ const meHandler = asyncHandler(async (req, res) => {
       role: authReq.user.role,
       organizationId: authReq.user.organizationId,
       permissions: authReq.user.staffPermissions,
+      staffRole: authReq.user.staffRole,
       parentStudentIds: authReq.user.parentStudentIds
     }
   });

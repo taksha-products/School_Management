@@ -23,7 +23,9 @@ const ParentLayout = ({ children }: { children: ReactNode }): JSX.Element => {
 
   // Stack-style routes hide the mobile tab bar (desktop header stays).
   const hideMobileTabBar =
-    pathname.startsWith("/parent/child/") || pathname.startsWith("/parent/receipt/");
+    pathname.startsWith("/parent/child/") ||
+    pathname.startsWith("/parent/receipt/") ||
+    pathname.startsWith("/parent/notifications");
 
   const isLiveBus = pathname.startsWith("/parent/child/") && pathname.endsWith("/bus");
 

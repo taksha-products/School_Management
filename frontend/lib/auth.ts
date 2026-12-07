@@ -97,6 +97,7 @@ const mapMeData = (data: AuthUser): AuthUser => ({
   role: data.role,
   organizationId: data.organizationId ?? null,
   staffPermissions: data.staffPermissions,
+  staffRole: data.staffRole,
   parentStudentIds: data.parentStudentIds
 });
 
@@ -135,8 +136,8 @@ export const bootstrapSession = async (): Promise<AuthUser | null> => {
 };
 
 const sameAccess = (a: AuthUser | null, b: AuthUser | null): boolean =>
-  JSON.stringify([a?.userId, a?.role, a?.staffPermissions ?? null]) ===
-  JSON.stringify([b?.userId, b?.role, b?.staffPermissions ?? null]);
+  JSON.stringify([a?.userId, a?.role, a?.staffRole ?? null, a?.staffPermissions ?? null]) ===
+  JSON.stringify([b?.userId, b?.role, b?.staffRole ?? null, b?.staffPermissions ?? null]);
 
 /**
  * Re-reads the user from the server and updates the in-memory copy when access changed.

@@ -27,7 +27,8 @@ orgNotificationsRouter.get(
   asyncHandler(async (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const organizationId = getScopedOrganizationId(authReq, res)!;
-    const rows = await Notification.find({ organizationId })
+    // Absence alerts go to one family each and would crowd out the school's own notices.
+    const rows = await Notification.find({ organizationId, type: { $ne: "attendance" } })
       .sort({ publishedAt: -1 })
       .limit(100)
       .lean();

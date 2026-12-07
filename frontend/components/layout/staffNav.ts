@@ -1,6 +1,7 @@
 import {
   Bus,
   ChartNoAxesColumn,
+  ClipboardCheck,
   DollarSign,
   LayoutDashboard,
   UserRound,
@@ -16,6 +17,11 @@ export const getStaffNavItems = (): NavEntry[] => {
   const items: NavEntry[] = [
     { href: "/staff/dashboard", label: "Dashboard", icon: LayoutDashboard }
   ];
+
+  // Class teachers, subject teachers and substitutes all have the Teacher role.
+  if (user?.staffRole === "teacher") {
+    items.push({ href: "/staff/classes", label: "My Classes", icon: ClipboardCheck });
+  }
 
   if (canDo("canCollectFees")) {
     items.push(

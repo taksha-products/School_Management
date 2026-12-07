@@ -64,3 +64,21 @@ export const DEPARTMENT_GROUPS: OptionGroup[] = [
     options: ["Administration", "Accounts", "Admissions", "Library", "Transport", "Support services"]
   }
 ];
+
+/** Suggestions for the subject a subject teacher takes; any other subject can be typed. */
+export const SUBJECT_SUGGESTIONS = [
+  "English",
+  "Hindi",
+  "Kannada",
+  "Mathematics",
+  "Science",
+  "Physics",
+  "Chemistry",
+  "Biology",
+  "Social studies",
+  "EVS",
+  "Computer science",
+  "Physical education",
+  "Arts",
+  "Music"
+];

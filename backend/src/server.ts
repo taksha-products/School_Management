@@ -35,7 +35,9 @@ import bulkRouter from "./routes/bulk";
 import transportRouter from "./routes/transport";
 import paymentsRouter, { paymentsWebhookRouter } from "./routes/payments";
 import { gpsRouter, traccarWebhookRouter } from "./routes/gps";
+import { orgClassesRouter } from "./routes/org/classes";
 import { orgStaffRouter } from "./routes/org/staff";
+import { attendanceRouter } from "./routes/attendance";
 import { passwordRouter } from "./routes/password";
 import { staffSelfRouter } from "./routes/staffSelf";
 import { requireFeature } from "./middleware/featureFlag";
@@ -167,6 +169,8 @@ app.use("/api/superadmin/dashboard", auth, require2FA, superAdminDashboardRouter
 app.use("/api/superadmin/users", auth, require2FA, superAdminUsersRouter);
 app.use("/api/org/users", orgUsersRouter);
 app.use("/api/org/staff", orgStaffRouter);
+app.use("/api/org/classes", orgClassesRouter);
+app.use("/api/attendance", noStore, attendanceRouter);
 app.use("/api/staff/me", noStore, staffSelfRouter);
 app.use("/api/org/organization", orgOrganizationRouter);
 app.use("/api/org/notifications", orgNotificationsRouter);

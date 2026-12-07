@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 
-import type { StaffPermissions, UserRole } from "../models/User";
+import type { StaffPermissions, StaffRole, UserRole } from "../models/User";
 import { checkSession, getSessionState, type SessionCheck } from "../services/sessionVersion";
 import { verifyAccessToken } from "../utils/jwt";
 
@@ -12,6 +12,7 @@ export interface DecodedAuthUser {
   name: string;
   phone?: string;
   staffPermissions?: StaffPermissions;
+  staffRole?: StaffRole;
   parentStudentIds?: string[];
 }
 
@@ -127,6 +128,7 @@ export const auth = async (
     name: decoded.name,
     phone: decoded.phone,
     staffPermissions: decoded.staffPermissions ?? decoded.permissions,
+    staffRole: decoded.staffRole,
     parentStudentIds: decoded.parentStudentIds
   };
   next();
