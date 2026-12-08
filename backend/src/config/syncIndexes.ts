@@ -2,6 +2,7 @@ import { AttendanceRecord } from "../models/AttendanceRecord";
 import { Bus } from "../models/Bus";
 import { ClassAssignment } from "../models/ClassAssignment";
 import { GpsDevice } from "../models/GpsDevice";
+import { StaffRecord } from "../models/StaffRecord";
 import { Student } from "../models/Student";
 import { User } from "../models/User";
 
@@ -19,7 +20,9 @@ export const syncCriticalIndexes = async (): Promise<void> => {
     { name: "Student", sync: () => Student.syncIndexes() },
     // One attendance sheet per class, day and session; one class teacher per class.
     { name: "AttendanceRecord", sync: () => AttendanceRecord.syncIndexes() },
-    { name: "ClassAssignment", sync: () => ClassAssignment.syncIndexes() }
+    { name: "ClassAssignment", sync: () => ClassAssignment.syncIndexes() },
+    // One HR record per staff member.
+    { name: "StaffRecord", sync: () => StaffRecord.syncIndexes() }
   ];
 
   for (const target of targets) {

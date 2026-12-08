@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   MapPin,
   Settings,
+  UserCog,
   Users,
   Wrench,
   type LucideIcon
@@ -17,6 +18,7 @@ export const adminNavIconMap: Record<AdminNavIcon, LucideIcon> = {
   LayoutDashboard,
   Users,
   ClipboardCheck,
+  UserCog,
   Coins,
   Bus,
   MapPin,

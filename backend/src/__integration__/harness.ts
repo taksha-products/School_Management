@@ -88,6 +88,26 @@ export class Client {
     return { status: response.status, body: json, contentType, bytes: null as Buffer | null };
   }
 
+  /** Sends a multipart form: text fields plus one file under "file". */
+  async upload(path: string, fields: Record<string, string>, file?: { name: string; type: string; bytes: Buffer }) {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(fields)) form.append(key, value);
+    if (file) form.append("file", new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.name);
+    const headers: Record<string, string> = { "x-forwarded-for": this.ip };
+    if (this.cookies.size > 0) {
+      headers.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+    }
+    const response = await fetch(`${baseUrl}${path}`, { method: "POST", headers, body: form });
+    const text = await response.text();
+    let json: Record<string, any> = {};
+    try {
+      json = text ? JSON.parse(text) : {};
+    } catch {
+      json = { raw: text };
+    }
+    return { status: response.status, body: json };
+  }
+
   get = (path: string) => this.request("GET", path);
   post = (path: string, body: unknown = {}) => this.request("POST", path, body);
   put = (path: string, body: unknown = {}) => this.request("PUT", path, body);

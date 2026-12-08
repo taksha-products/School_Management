@@ -37,6 +37,7 @@ import paymentsRouter, { paymentsWebhookRouter } from "./routes/payments";
 import { gpsRouter, traccarWebhookRouter } from "./routes/gps";
 import { orgClassesRouter } from "./routes/org/classes";
 import { orgStaffRouter } from "./routes/org/staff";
+import { orgStaffDetailsRouter } from "./routes/org/staffDetails";
 import { attendanceRouter } from "./routes/attendance";
 import { passwordRouter } from "./routes/password";
 import { staffSelfRouter } from "./routes/staffSelf";
@@ -171,6 +172,7 @@ app.use("/api/superadmin/organizations", auth, require2FA, superAdminOrganizatio
 app.use("/api/superadmin/dashboard", auth, require2FA, superAdminDashboardRouter);
 app.use("/api/superadmin/users", auth, require2FA, superAdminUsersRouter);
 app.use("/api/org/users", orgUsersRouter);
+app.use("/api/org/staff", orgStaffDetailsRouter);
 app.use("/api/org/staff", orgStaffRouter);
 app.use("/api/org/classes", orgClassesRouter);
 app.use("/api/attendance", noStore, attendanceRouter);

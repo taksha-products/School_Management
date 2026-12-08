@@ -40,7 +40,10 @@ const nextConfig = {
         destination: "/admin/fees/outstanding",
         permanent: true
       },
-      { source: "/admin/staff", destination: "/admin/settings/staff", permanent: true },
+      // Staff moved out of Settings into its own section. Not permanent: browsers cached the
+      // old permanent /admin/staff -> /admin/settings/staff, which now lands here too.
+      { source: "/admin/staff", destination: "/admin/staff/directory", permanent: false },
+      { source: "/admin/settings/staff", destination: "/admin/staff/directory", permanent: false },
       { source: "/admin/parents", destination: "/admin/settings/parents", permanent: true },
       { source: "/admin/transport", destination: "/admin/transport/buses", permanent: false }
     ];
