@@ -32,10 +32,13 @@ export interface StaffRoleTemplate {
   permissions: StaffPermissions;
 }
 
-export interface PasswordLink {
+/** Where a one-time invite or reset link was emailed. The link itself never reaches the admin. */
+export interface LinkEmail {
   purpose: "invite" | "reset";
-  token: string;
+  to: string;
   expiresAt: string;
+  sent: boolean;
+  error: string | null;
 }
 
 export interface StaffListResponse {

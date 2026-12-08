@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { IndianRupee, Users } from "lucide-react";
+import { ClipboardCheck, IndianRupee, Users } from "lucide-react";
 
 import { useAcademicYear } from "@/hooks/useAcademicYear";
 import { KpiStatCard } from "@/components/dashboard/KpiStatCard";
@@ -12,9 +12,69 @@ import { canDo, getUser } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { formatINR } from "@/lib/utils";
 import type { DashboardSummary } from "@/types";
+import type { MyClassesResponse } from "@/types/attendance";
 import type { OutstandingStudent } from "@/types/schoolFees";
 
+/** A teacher's classes today: how many still need attendance, with a link to mark them. */
+const TodaysClassesCard = (): JSX.Element => {
+  const classesQuery = useQuery({
+    queryKey: ["my-classes"],
+    queryFn: async () => (await api.get<{ data: MyClassesResponse }>("/api/attendance/my-classes")).data.data
+  });
+  const data = classesQuery.data;
+  const name = getUser()?.name;
+
+  if (classesQuery.isLoading) {
+    return (
+      <Card>
+        <p className="text-sm text-gray-500">Loading your classes…</p>
+      </Card>
+    );
+  }
+
+  const classes = data?.classes ?? [];
+  const toMark = data
+    ? classes.filter((c) => c.canMark && !data.offDay && c.sessions.some((s) => !s.marked)).length
+    : 0;
+
+  return (
+    <Card>
+      <h3 className="font-semibold text-gray-900">Welcome{name ? `, ${name}` : ""}</h3>
+      {!data ? (
+        <p className="mt-2 text-sm text-red-600">Could not load your classes. Refresh to try again.</p>
+      ) : classes.length === 0 ? (
+        <p className="mt-2 text-sm text-gray-600">
+          Your school admin hasn&apos;t assigned you a class yet. Once they do, you can take attendance
+          from My Classes.
+        </p>
+      ) : (
+        <>
+          <p className="mt-2 text-sm text-gray-600">
+            {data.offDay
+              ? "Today is a weekly off day, so attendance is not taken."
+              : toMark === 0
+                ? "Attendance is done for all your classes today."
+                : classes.length === 1
+                  ? `Class ${classes[0].label} needs attendance today.`
+                  : toMark === classes.length
+                    ? `${classes.length === 2 ? "Both" : `All ${classes.length}`} of your classes need attendance today.`
+                    : `${toMark} of your ${classes.length} classes ${toMark === 1 ? "needs" : "need"} attendance today.`}
+          </p>
+          <Link
+            href="/staff/classes"
+            className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-semibold text-white transition hover:opacity-90"
+          >
+            <ClipboardCheck className="h-4 w-4" />
+            Open My Classes
+          </Link>
+        </>
+      )}
+    </Card>
+  );
+};
+
 const StaffDashboardPage = (): JSX.Element => {
+  const isTeacher = getUser()?.staffRole === "teacher";
   const orgAcademicYear = useAcademicYear();
   const month = new Date().toISOString().slice(0, 7);
 
@@ -76,7 +136,9 @@ const StaffDashboardPage = (): JSX.Element => {
           </ul>
         </Card>
       )}
-      {!canDo("canViewReports") &&
+      {isTeacher && <TodaysClassesCard />}
+      {!isTeacher &&
+        !canDo("canViewReports") &&
         !canDo("canCollectFees") &&
         !canDo("canManageStudents") &&
         !canDo("canManageBuses") && (
@@ -85,8 +147,7 @@ const StaffDashboardPage = (): JSX.Element => {
               Welcome{getUser()?.name ? `, ${getUser()?.name}` : ""}
             </h3>
             <p className="mt-2 text-sm text-gray-600">
-              Your account is ready. Class tools such as attendance will appear here once your school
-              admin assigns your classes. Meanwhile you can update your details in{" "}
+              Your account is ready. You can update your details in{" "}
               <Link href="/staff/profile" className="text-primary hover:underline">
                 My Profile
               </Link>

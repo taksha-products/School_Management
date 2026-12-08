@@ -120,13 +120,16 @@ const userOrIpKey = (req: express.Request): string => {
   return `ip:${ipKeyGenerator(req.ip ?? "")}`;
 };
 
-// General limit per IP for everything except the endpoints below, which have their own rules.
+// General limit for everything except the endpoints below, which have their own rules.
+// Counted per signed-in user: a school's staff usually share one Wi-Fi address, so a
+// per-IP count let one busy office lock everyone else out. Signed-out calls count per IP.
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 200,
   message: TOO_MANY,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: userOrIpKey,
   skip: (req) => isHealthPath(req) || isWebhookPath(req) || isTrackingPollPath(req)
 });
 

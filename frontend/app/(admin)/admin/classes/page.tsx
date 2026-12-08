@@ -2,17 +2,19 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { Plus, UserRoundPlus, X } from "lucide-react";
+import { Plus, Search, UserRoundPlus, X } from "lucide-react";
 import Link from "next/link";
-import { useState, type JSX } from "react";
+import { useMemo, useState, type JSX } from "react";
 
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { TableSkeleton } from "@/components/ui/TableSkeleton";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { addDays, formatSchoolDate } from "@/lib/attendance";
+import { cn } from "@/lib/utils";
 import { SUBJECT_SUGGESTIONS } from "@/lib/staffOptions";
 import type { ClassesResponse, SchoolClass } from "@/types/attendance";
 
@@ -37,6 +39,25 @@ const ClassesPage = (): JSX.Element => {
   });
   const data = classesQuery.data;
   const teachers = data?.teachers ?? [];
+
+  // Find a class, a teacher, or the classes still without a class teacher.
+  const [search, setSearch] = useState("");
+  const [onlyUnassigned, setOnlyUnassigned] = useState(false);
+  const unassignedCount = data ? data.classes.filter((c) => !c.classTeacher).length : 0;
+  const shownClasses = useMemo(() => {
+    const term = search.trim().toLowerCase().replace(/^class\s+/, "");
+    return (data?.classes ?? []).filter((cls) => {
+      if (onlyUnassigned && cls.classTeacher) return false;
+      if (!term) return true;
+      const names = [
+        cls.label,
+        cls.classTeacher?.name ?? "",
+        ...cls.subjectTeachers.map((s) => `${s.teacher.name} ${s.subject}`),
+        ...cls.substitutes.map((s) => s.teacher.name)
+      ];
+      return names.some((n) => n.toLowerCase().includes(term));
+    });
+  }, [data, search, onlyUnassigned]);
 
   const refresh = (): void => {
     void queryClient.invalidateQueries({ queryKey: ["org-classes"] });
@@ -117,7 +138,7 @@ const ClassesPage = (): JSX.Element => {
       subtitle={data ? `Academic year ${data.academicYear}` : undefined}
     >
       {classesQuery.isLoading ? (
-        <p className="text-sm text-gray-500">Loading…</p>
+        <TableSkeleton rows={6} />
       ) : !data ? (
         <p className="text-sm text-red-600">Could not load classes. Refresh to try again.</p>
       ) : (
@@ -133,9 +154,54 @@ const ClassesPage = (): JSX.Element => {
               </p>
             </Card>
           )}
+          {data.classes.length > 0 && (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <label className="relative block sm:w-72">
+                <span className="sr-only">Search classes or teachers</span>
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search class or teacher"
+                  className={cn(inputClass, "pl-9")}
+                />
+              </label>
+              <div className="flex gap-2" role="group" aria-label="Show classes">
+                {[
+                  { value: false, label: `All (${data.classes.length})` },
+                  { value: true, label: `No class teacher (${unassignedCount})` }
+                ].map((option) => (
+                  <button
+                    key={option.label}
+                    type="button"
+                    aria-pressed={onlyUnassigned === option.value}
+                    onClick={() => setOnlyUnassigned(option.value)}
+                    className={cn(
+                      "whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                      onlyUnassigned === option.value
+                        ? "bg-gray-900 text-white"
+                        : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {data.classes.length > 0 && shownClasses.length === 0 && (
+            <Card>
+              <p className="text-sm text-gray-500">
+                {onlyUnassigned && !search.trim()
+                  ? "Every class has a class teacher."
+                  : "No class or teacher matches your search."}
+              </p>
+            </Card>
+          )}
           <div className="grid gap-4 xl:grid-cols-2">
-            {data.classes.map((cls) => (
-              <Card key={cls.label} className="p-4">
+            {shownClasses.map((cls) => (
+              <Card key={cls.label} compact>
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="text-lg font-bold text-gray-900">Class {cls.label}</h3>

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState, type JSX } from "react";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { TableSkeleton } from "@/components/ui/TableSkeleton";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { formatMonth } from "@/lib/attendance";
@@ -131,11 +132,13 @@ const AttendanceSummaryPage = (): JSX.Element => {
       </div>
 
       {!summary ? (
-        <p className="text-sm text-gray-500">
-          {summaryQuery.isError ? "Could not load the summary." : "Loading…"}
-        </p>
+        summaryQuery.isError ? (
+          <p className="text-sm text-red-600">Could not load the summary. Refresh to try again.</p>
+        ) : (
+          <TableSkeleton rows={6} />
+        )
       ) : (
-        <Card className="p-0">
+        <Card flush>
           <div className="border-b border-gray-100 px-4 py-3 text-sm text-gray-600">
             Class {summary.class.label} · {formatMonth(summary.month)} ·{" "}
             {summary.sessionsMarked === 0
