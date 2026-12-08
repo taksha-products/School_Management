@@ -1,18 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { ClipboardCheck, Settings, Shield, UserCog, UsersRound } from "lucide-react";
+import { ClipboardCheck, Settings, Shield, UsersRound } from "lucide-react";
 
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Card } from "@/components/ui/Card";
 
 const cards = [
-  {
-    title: "Staff accounts",
-    description: "Manage staff logins and permissions for fee collection, students, buses, and reports.",
-    href: "/admin/settings/staff",
-    icon: UserCog
-  },
   {
     title: "Parent accounts",
     description: "Link parents to students and manage parent portal access.",

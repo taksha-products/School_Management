@@ -147,8 +147,8 @@ const ClassesPage = (): JSX.Element => {
             <Card>
               <p className="text-sm text-gray-700">
                 No teachers yet. Add staff with the <strong>Teacher</strong> role in{" "}
-                <Link href="/admin/settings/staff" className="font-medium text-primary underline">
-                  Staff accounts
+                <Link href="/admin/staff/directory" className="font-medium text-primary underline">
+                  Staff
                 </Link>
                 , then come back to assign classes.
               </p>

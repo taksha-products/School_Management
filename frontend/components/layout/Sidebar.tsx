@@ -24,6 +24,10 @@ const navSectionMatches = (pathname: string, item: AdminNavItem): boolean => {
   if (item.href.startsWith("/admin/fees") && pathname.startsWith("/admin/fees")) {
     return true;
   }
+  // The staff directory and each staff profile (/admin/staff/<id>) light up "Staff".
+  if (item.href.startsWith("/admin/staff/") && pathname.startsWith("/admin/staff/")) {
+    return true;
+  }
   if (
     item.href.startsWith("/admin/transport") &&
     (pathname.startsWith("/admin/transport") || pathname.startsWith("/admin/gps"))

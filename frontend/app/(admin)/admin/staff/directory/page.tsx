@@ -2,7 +2,8 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { KeyRound, Mail, Pencil, Power, Search, UserPlus } from "lucide-react";
+import { IdCard, KeyRound, Mail, Pencil, Power, Search, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useState, type JSX } from "react";
 
 import { PageWrapper } from "@/components/layout/PageWrapper";
@@ -321,6 +322,12 @@ const StaffPage = (): JSX.Element => {
 
   const renderActions = (staff: StaffMember): JSX.Element => (
     <>
+      <Link
+        href={`/admin/staff/${staff._id}`}
+        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100"
+      >
+        <IdCard className="h-3.5 w-3.5" aria-hidden /> Profile
+      </Link>
       <button
         type="button"
         onClick={() => openEdit(staff)}
@@ -364,7 +371,7 @@ const StaffPage = (): JSX.Element => {
   return (
     <PageWrapper
       title="Staff"
-      subtitle="Staff accounts, roles and sign-in"
+      subtitle="Everyone who works at your school: accounts, roles and profiles"
       action={
         <Button onClick={openAdd} disabled={rolesQuery.isLoading}>
           <UserPlus className="mr-2 h-4 w-4" aria-hidden />
@@ -445,7 +452,12 @@ const StaffPage = (): JSX.Element => {
                 <li key={staff._id} className="py-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-gray-900">{staff.name}</p>
+                      <Link
+                        href={`/admin/staff/${staff._id}`}
+                        className="block truncate font-medium text-gray-900 hover:text-primary hover:underline"
+                      >
+                        {staff.name}
+                      </Link>
                       <p className="truncate text-xs text-gray-500">{staff.email}</p>
                     </div>
                     {statusBadge(staff.status)}
@@ -489,7 +501,12 @@ const StaffPage = (): JSX.Element => {
                   {rows.map((staff) => (
                     <tr key={staff._id} className="border-t border-gray-100 align-top">
                       <td className="px-2 py-3">
-                        <p className="font-medium text-gray-900">{staff.name}</p>
+                        <Link
+                          href={`/admin/staff/${staff._id}`}
+                          className="font-medium text-gray-900 hover:text-primary hover:underline"
+                        >
+                          {staff.name}
+                        </Link>
                         <p className="text-xs text-gray-500">{staff.email}</p>
                         {staff.staffProfile.designation && (
                           <p className="text-xs text-gray-500">{staff.staffProfile.designation}</p>

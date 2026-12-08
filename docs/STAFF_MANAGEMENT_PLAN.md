@@ -1,6 +1,7 @@
 # Staff management and payroll — plan (draft for approval)
 
-Nothing here is built yet. Each release ends with local tests and a staging check, as before.
+Release A is built (branch `feature/staff-profile`); B, C and D are not started. Each release
+ends with local tests and a staging check, as before.
 
 ## What exists today
 
@@ -14,7 +15,17 @@ staff documents, and a proper "Staff" area in the menu (today it sits under Sett
 
 ## Proposed releases
 
-### Release A — Staff area and full staff profile
+### Release A — Staff area and full staff profile (built)
+
+As built: "Staff" menu item (directory at /admin/staff/directory, profile at /admin/staff/<id>);
+HR details live in their own `StaffRecord` collection, documents in `StaffDocument` (stored in
+the database, PDF/JPG/PNG/WebP up to 5 MB, type checked from the file bytes), and the history in
+`StaffAuditLog` (field names only, never values). Bank account, PAN, UAN and ESI are encrypted
+with the existing `TOTP_ENCRYPTION_KEY`; if it is missing, saving them is refused with a clear
+message. Viewing a full number is logged. Aadhaar is deliberately not stored as a field; upload it
+as an ID proof document if needed.
+
+Planned scope:
 - A "Staff" section in the admin menu: Staff directory, Staff attendance, Leave, Payroll
   (later items appear as they ship). Staff accounts moves here from Settings.
 - Profile additions, admin-only: date of birth, gender, address, emergency contact,

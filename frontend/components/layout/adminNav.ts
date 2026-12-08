@@ -2,6 +2,7 @@ export type AdminNavIcon =
   | "LayoutDashboard"
   | "Users"
   | "ClipboardCheck"
+  | "UserCog"
   | "Coins"
   | "Bus"
   | "MapPin"
@@ -56,6 +57,12 @@ export const adminNav: AdminNavItem[] = [
     ]
   },
   {
+    // Staff attendance, leave and payroll join this section as they ship.
+    label: "Staff",
+    href: "/admin/staff/directory",
+    icon: "UserCog"
+  },
+  {
     label: "Fees",
     href: "/admin/fees/outstanding",
     icon: "Coins",
@@ -100,7 +107,6 @@ export const adminNav: AdminNavItem[] = [
     href: "/admin/settings",
     icon: "Settings",
     children: [
-      { label: "Staff accounts", href: "/admin/settings/staff" },
       { label: "Parent accounts", href: "/admin/settings/parents" },
       { label: "Attendance", href: "/admin/settings/attendance" },
       { label: "Organization", href: "/admin/settings/organization" },

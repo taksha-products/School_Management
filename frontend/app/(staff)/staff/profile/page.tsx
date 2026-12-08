@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
+import { FileText } from "lucide-react";
 import { useEffect, useState, type FormEvent, type JSX } from "react";
 
 import { PageWrapper } from "@/components/layout/PageWrapper";
@@ -11,6 +12,16 @@ import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { applyLoginUser, type ApiUserPayload } from "@/lib/auth";
 import { passwordChecks, passwordProblem } from "@/lib/passwordPolicy";
+import {
+  DOCUMENT_CATEGORY_LABELS,
+  EMPLOYMENT_TYPE_LABELS,
+  GENDER_LABELS,
+  formatAddress,
+  formatDay,
+  formatFileSize,
+  formatMobile,
+  openStaffDocument
+} from "@/lib/staffDetails";
 import type { MyStaffProfile } from "@/types/staff";
 
 const inputClass =
@@ -116,6 +127,13 @@ const ProfilePage = (): JSX.Element => {
       </PageWrapper>
     );
   }
+
+  const details = profile.details;
+  const openDoc = (docId: string, fileName: string): void => {
+    openStaffDocument(`/api/staff/me/documents/${docId}/file`, fileName, false).catch((error: unknown) =>
+      showToast("error", apiError(error, "Could not open the document"))
+    );
+  };
 
   const allowed = Object.entries(profile.staffPermissions)
     .filter(([, value]) => value)
@@ -227,6 +245,92 @@ const ProfilePage = (): JSX.Element => {
             </Button>
           </form>
         </Card>
+
+        {details && (
+          <Card>
+            <h3 className="font-semibold text-gray-900">Personal and employment</h3>
+            <dl className="mt-4 grid grid-cols-2 gap-4">
+              <Detail label="Date of birth" value={formatDay(details.dateOfBirth)} />
+              <Detail label="Gender" value={details.gender ? GENDER_LABELS[details.gender] : null} />
+              <Detail label="Blood group" value={details.bloodGroup} />
+              <Detail
+                label="Employment type"
+                value={details.employmentType ? EMPLOYMENT_TYPE_LABELS[details.employmentType] : null}
+              />
+              <Detail label="Qualification" value={details.qualification} />
+              <Detail
+                label="Experience before joining"
+                value={
+                  details.previousExperienceYears !== null
+                    ? `${details.previousExperienceYears} year${details.previousExperienceYears === 1 ? "" : "s"}`
+                    : null
+                }
+              />
+              <div className="col-span-2">
+                <Detail label="Address" value={formatAddress(details.address)} />
+              </div>
+              <div className="col-span-2">
+                <Detail
+                  label="Emergency contact"
+                  value={
+                    details.emergencyContact
+                      ? [
+                          details.emergencyContact.name,
+                          details.emergencyContact.relation && `(${details.emergencyContact.relation})`,
+                          formatMobile(details.emergencyContact.phone)
+                        ]
+                          .filter(Boolean)
+                          .join(" ")
+                      : null
+                  }
+                />
+              </div>
+            </dl>
+          </Card>
+        )}
+
+        {details && (
+          <Card>
+            <h3 className="font-semibold text-gray-900">Bank and statutory</h3>
+            <p className="mt-1 text-xs text-gray-500">Used for salary. Numbers are partly hidden for your safety.</p>
+            <dl className="mt-4 grid grid-cols-2 gap-4">
+              <Detail label="Account holder" value={details.bankAccountHolder} />
+              <Detail label="Bank" value={details.bankName} />
+              <Detail label="IFSC" value={details.ifsc} />
+              <Detail label="Account number" value={details.bankAccountNumber} />
+              <Detail label="PAN" value={details.pan} />
+              <Detail label="UAN (PF)" value={details.uan} />
+              <Detail label="ESI number" value={details.esiNumber} />
+            </dl>
+
+            <h3 className="mt-6 border-t border-gray-100 pt-4 font-semibold text-gray-900">My documents</h3>
+            {profile.documents.length === 0 ? (
+              <p className="mt-2 text-sm text-gray-500">No documents on your record yet.</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-gray-100">
+                {profile.documents.map((doc) => (
+                  <li key={doc._id}>
+                    <button
+                      type="button"
+                      onClick={() => openDoc(doc._id, doc.fileName)}
+                      className="flex w-full items-start gap-2 py-2 text-left"
+                    >
+                      <FileText className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-gray-900 hover:text-primary hover:underline">
+                          {doc.title}
+                        </span>
+                        <span className="block text-xs text-gray-500">
+                          {DOCUMENT_CATEGORY_LABELS[doc.category]} · {formatFileSize(doc.size)}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
       </div>
     </PageWrapper>
   );
