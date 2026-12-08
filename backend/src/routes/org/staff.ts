@@ -14,7 +14,9 @@ import { orgScope } from "../../middleware/orgScope";
 import { isOrgAdmin } from "../../middleware/roleCheck";
 import { Organization } from "../../models/Organization";
 import { STAFF_ROLES, User, type IUser, type StaffProfile, type StaffRole } from "../../models/User";
+import type { PasswordTokenPurpose } from "../../models/PasswordToken";
 import { issuePasswordToken } from "../../services/passwordTokens";
+import { emailStaffLink } from "../../services/staffLinkEmail";
 import { bumpSessionVersion } from "../../services/sessionVersion";
 import { asyncHandler } from "../../utils/asyncHandler";
 import { getScopedOrganizationId } from "../../utils/orgFilter";
@@ -307,9 +309,50 @@ orgStaffRouter.get(
   })
 );
 
+/** What the admin learns about a link: where it was emailed, never the link itself. */
+interface LinkEmailView {
+  purpose: PasswordTokenPurpose;
+  to: string;
+  expiresAt: Date;
+  sent: boolean;
+  error: string | null;
+}
+
 /**
- * POST /api/org/staff — creates a staff member without a password and returns a one-time
- * invite link token (72 hours) for the admin to share.
+ * Issues a new one-time link for the staff member (cancelling any older one) and emails it
+ * to them. A failed email leaves the account as it is; the admin can send again.
+ */
+const sendStaffLink = async (
+  user: IUser,
+  orgId: Types.ObjectId,
+  purpose: PasswordTokenPurpose,
+  createdBy: string | undefined
+): Promise<LinkEmailView> => {
+  const issued = await issuePasswordToken({ userId: user._id, organizationId: orgId, purpose, createdBy });
+  const org = await Organization.findById(orgId).select("name").lean();
+  const result = await emailStaffLink({
+    to: { name: user.name, email: user.email! },
+    schoolName: org?.name ?? "Your school",
+    purpose,
+    token: issued.token,
+    expiresAt: issued.expiresAt
+  });
+  if (!result.success) {
+    // eslint-disable-next-line no-console
+    console.error(`[staff] ${purpose} email to user ${String(user._id)} failed: ${result.error}`);
+  }
+  return {
+    purpose,
+    to: user.email!,
+    expiresAt: issued.expiresAt,
+    sent: result.success,
+    error: result.success ? null : "The email could not be sent. Try again in a few minutes."
+  };
+};
+
+/**
+ * POST /api/org/staff — creates a staff member without a password and emails them a
+ * one-time invite link (72 hours). The admin never sees the link.
  */
 orgStaffRouter.post(
   "/",
@@ -367,17 +410,14 @@ orgStaffRouter.post(
       }
     }
 
-    const invite = await issuePasswordToken({
-      userId: user._id,
-      organizationId: orgId,
-      purpose: "invite",
-      createdBy: authReq.user?.userId
-    });
+    const email = await sendStaffLink(user, orgId, "invite", authReq.user?.userId);
 
     res.status(201).json({
       success: true,
-      data: { staff: toStaffView(user), link: { purpose: "invite", ...invite } },
-      message: "Staff member added. Share the invite link with them."
+      data: { staff: toStaffView(user), email },
+      message: email.sent
+        ? `Staff member added. Invite emailed to ${email.to}.`
+        : "Staff member added, but the invite email could not be sent. Use Resend invite."
     });
   })
 );
@@ -494,7 +534,7 @@ orgStaffRouter.put(
 );
 
 /**
- * POST /api/org/staff/:id/link { purpose: "invite" | "reset" } — issues a new one-time
+ * POST /api/org/staff/:id/link { purpose: "invite" | "reset" } — emails a new one-time
  * link. Any earlier unused link for this person stops working.
  */
 orgStaffRouter.post(
@@ -523,17 +563,17 @@ orgStaffRouter.post(
       await user.save();
     }
 
-    const link = await issuePasswordToken({
-      userId: user._id,
-      organizationId: orgIdOf(authReq, res),
-      purpose,
-      createdBy: authReq.user?.userId
-    });
+    const email = await sendStaffLink(user, orgIdOf(authReq, res), purpose, authReq.user?.userId);
+    if (!email.sent) {
+      res.status(502).json({ success: false, data: { email }, message: email.error, code: "EMAIL_FAILED" });
+      return;
+    }
 
     res.json({
       success: true,
-      data: { staff: toStaffView(user), link: { purpose, ...link } },
-      message: purpose === "invite" ? "New invite link created" : "Password reset link created"
+      data: { staff: toStaffView(user), email },
+      message:
+        purpose === "invite" ? `Invite emailed to ${email.to}` : `Password reset link emailed to ${email.to}`
     });
   })
 );

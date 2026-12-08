@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState, type JSX } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { TableSkeleton } from "@/components/ui/TableSkeleton";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { formatSchoolDate, formatTime, STATUS_OPTIONS, statusOption } from "@/lib/attendance";
@@ -111,7 +112,7 @@ export const AttendanceSheet = ({
   });
 
   if (sheetQuery.isLoading) {
-    return <p className="text-sm text-gray-500">Loading the class list…</p>;
+    return <TableSkeleton rows={6} />;
   }
   if (sheetQuery.isError || !sheet) {
     return (

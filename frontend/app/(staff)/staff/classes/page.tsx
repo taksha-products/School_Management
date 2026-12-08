@@ -7,6 +7,7 @@ import type { JSX } from "react";
 
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Card } from "@/components/ui/Card";
+import { TableSkeleton } from "@/components/ui/TableSkeleton";
 import { api } from "@/lib/api";
 import { classQuery, formatSchoolDate } from "@/lib/attendance";
 import { cn } from "@/lib/utils";
@@ -31,7 +32,7 @@ const MyClassesPage = (): JSX.Element => {
   return (
     <PageWrapper title="My Classes" subtitle={data ? formatSchoolDate(data.date) : undefined}>
       {classesQuery.isLoading ? (
-        <p className="text-sm text-gray-500">Loading…</p>
+        <TableSkeleton rows={3} />
       ) : !data ? (
         <p className="text-sm text-red-600">Could not load your classes. Refresh to try again.</p>
       ) : data.classes.length === 0 ? (
@@ -50,7 +51,7 @@ const MyClassesPage = (): JSX.Element => {
           )}
           <div className="grid gap-3 md:grid-cols-2">
             {data.classes.map((c) => (
-              <Card key={c.label} className="p-4">
+              <Card key={c.label} compact>
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="text-lg font-bold text-gray-900">Class {c.label}</h3>

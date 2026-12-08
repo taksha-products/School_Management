@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { Copy, KeyRound, Mail, Pencil, Power, Search, UserPlus } from "lucide-react";
+import { KeyRound, Mail, Pencil, Power, Search, UserPlus } from "lucide-react";
 import { useEffect, useMemo, useState, type JSX } from "react";
 
 import { PageWrapper } from "@/components/layout/PageWrapper";
@@ -16,7 +16,7 @@ import { api } from "@/lib/api";
 import type { StaffPermissions, StaffRole } from "@/lib/auth";
 import { DEPARTMENT_GROUPS, JOB_TITLE_GROUPS } from "@/lib/staffOptions";
 import type {
-  PasswordLink,
+  LinkEmail,
   StaffListResponse,
   StaffMember,
   StaffRoleTemplate,
@@ -125,9 +125,6 @@ const formatDate = (value: string | null): string =>
       })
     : "—";
 
-const linkUrl = (link: PasswordLink): string =>
-  `${window.location.origin}/set-password?token=${encodeURIComponent(link.token)}`;
-
 const statusBadge = (status: StaffStatus): JSX.Element => {
   if (status === "invited") {
     // Badge has no amber variant, and its default grey would win over extra classes.
@@ -161,10 +158,8 @@ const StaffPage = (): JSX.Element => {
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<StaffForm | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [shownLink, setShownLink] = useState<{
-    staff: StaffMember;
-    link: PasswordLink;
-  } | null>(null);
+  // A staff member about to be emailed a new invite or password reset link.
+  const [confirmLink, setConfirmLink] = useState<StaffMember | null>(null);
   const [confirmToggle, setConfirmToggle] = useState<StaffMember | null>(null);
 
   useEffect(() => {
@@ -226,15 +221,21 @@ const StaffPage = (): JSX.Element => {
           ).data
         : (
             await api.post<{
-              data: { staff: StaffMember; link: PasswordLink };
+              data: { staff: StaffMember; email: LinkEmail };
             }>("/api/org/staff", formPayload(values))
           ).data,
     onSuccess: async (result) => {
       await refreshList();
       setFormOpen(false);
-      if (!editing && "link" in result.data) {
-        setShownLink(result.data);
-        showToast("success", "Staff member added");
+      if (!editing && "staff" in result.data) {
+        if (result.data.email.sent) {
+          showToast("success", `Staff member added. Invite emailed to ${result.data.email.to}`);
+        } else {
+          showToast(
+            "error",
+            "Staff member added, but the invite email could not be sent. Use Resend invite."
+          );
+        }
       } else {
         showToast("success", "Staff member updated");
       }
@@ -243,18 +244,19 @@ const StaffPage = (): JSX.Element => {
   });
 
   const linkMutation = useMutation({
-    mutationFn: async ({ staff, purpose }: { staff: StaffMember; purpose: "invite" | "reset" }) =>
+    mutationFn: async (staff: StaffMember) =>
       (
-        await api.post<{ data: { staff: StaffMember; link: PasswordLink } }>(
+        await api.post<{ data: { staff: StaffMember; email: LinkEmail }; message: string }>(
           `/api/org/staff/${staff._id}/link`,
-          { purpose }
+          { purpose: staff.invitePending ? "invite" : "reset" }
         )
-      ).data.data,
-    onSuccess: async (data) => {
+      ).data,
+    onSuccess: async (result) => {
       await refreshList();
-      setShownLink(data);
+      setConfirmLink(null);
+      showToast("success", result.message);
     },
-    onError: (error) => showToast("error", apiError(error, "Could not create the link"))
+    onError: (error) => showToast("error", apiError(error, "Could not send the email"))
   });
 
   const statusMutation = useMutation({
@@ -317,15 +319,6 @@ const StaffPage = (): JSX.Element => {
     saveMutation.mutate(form);
   };
 
-  const copyLink = async (link: PasswordLink): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(linkUrl(link));
-      showToast("success", "Link copied");
-    } catch {
-      showToast("error", "Could not copy. Select the link and copy it by hand.");
-    }
-  };
-
   const renderActions = (staff: StaffMember): JSX.Element => (
     <>
       <button
@@ -338,18 +331,12 @@ const StaffPage = (): JSX.Element => {
       {staff.isActive && (
         <button
           type="button"
-          disabled={linkMutation.isPending}
-          onClick={() =>
-            linkMutation.mutate({
-              staff,
-              purpose: staff.invitePending ? "invite" : "reset"
-            })
-          }
+          onClick={() => setConfirmLink(staff)}
           className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
         >
           {staff.invitePending ? (
             <>
-              <Mail className="h-3.5 w-3.5" aria-hidden /> Invite link
+              <Mail className="h-3.5 w-3.5" aria-hidden /> Resend invite
             </>
           ) : (
             <>
@@ -580,7 +567,7 @@ const StaffPage = (): JSX.Element => {
                 ? "Saving…"
                 : editing
                   ? "Save changes"
-                  : "Add and create invite link"}
+                  : "Add and email invite"}
             </Button>
           </div>
         }
@@ -606,6 +593,11 @@ const StaffPage = (): JSX.Element => {
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   className={inputClass}
                 />
+                {!editing && (
+                  <span className="mt-1 block text-xs text-gray-500">
+                    We email the invite here. They set their own password from it.
+                  </span>
+                )}
               </label>
               <label className="block text-sm">
                 <span className="mb-1 block font-medium text-gray-700">Mobile number</span>
@@ -728,51 +720,39 @@ const StaffPage = (): JSX.Element => {
         )}
       </Modal>
 
-      {/* Invite / reset link */}
+      {/* Email a new invite or password reset link */}
       <Modal
-        isOpen={shownLink !== null}
-        title={shownLink?.link.purpose === "invite" ? "Invite link" : "Password reset link"}
-        onClose={() => setShownLink(null)}
+        isOpen={confirmLink !== null}
+        title={confirmLink?.invitePending ? "Resend invite?" : "Reset password?"}
+        onClose={() => setConfirmLink(null)}
         footer={
-          shownLink ? (
+          confirmLink ? (
             <>
-              <a
-                href={`https://wa.me/${shownLink.staff.staffProfile.phone ? `91${shownLink.staff.staffProfile.phone}` : ""}?text=${encodeURIComponent(
-                  `Hi ${shownLink.staff.name}, use this link to ${
-                    shownLink.link.purpose === "invite" ? "set up" : "reset"
-                  } your school portal password: ${linkUrl(shownLink.link)}`
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              <Button variant="secondary" onClick={() => setConfirmLink(null)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={linkMutation.isPending}
+                onClick={() => linkMutation.mutate(confirmLink)}
               >
-                Share on WhatsApp
-              </a>
-              <Button onClick={() => void copyLink(shownLink.link)}>
-                <Copy className="mr-2 h-4 w-4" aria-hidden /> Copy link
+                <Mail className="mr-2 h-4 w-4" aria-hidden />
+                {linkMutation.isPending ? "Sending…" : "Send email"}
               </Button>
             </>
           ) : null
         }
       >
-        {shownLink && (
-          <div className="space-y-4 text-sm">
-            <p className="text-gray-700">
-              Send this link to <span className="font-medium">{shownLink.staff.name}</span>. They
-              open it to{" "}
-              {shownLink.link.purpose === "invite" ? "set their password" : "choose a new password"}
-              , then sign in with <span className="font-medium">{shownLink.staff.email}</span>.
+        {confirmLink && (
+          <div className="space-y-3 text-sm text-gray-700">
+            <p>
+              {confirmLink.invitePending ? "A new invite" : "A link to choose a new password"} goes
+              to <span className="font-medium">{confirmLink.email}</span>. It works once, for{" "}
+              {confirmLink.invitePending ? "3 days" : "1 hour"}.
             </p>
-            <div className="break-all rounded-lg border border-gray-200 bg-gray-50 p-3 font-mono text-xs text-gray-800">
-              {linkUrl(shownLink.link)}
-            </div>
             <p className="text-xs text-gray-500">
-              Works once, until {formatDate(shownLink.link.expiresAt)}{" "}
-              {new Date(shownLink.link.expiresAt).toLocaleTimeString("en-IN", {
-                hour: "2-digit",
-                minute: "2-digit"
-              })}
-              . Creating a new link cancels this one. Share it only with this person.
+              {confirmLink.invitePending
+                ? "Any invite sent earlier stops working."
+                : `${confirmLink.name} can keep signing in with their current password until they use the link.`}
             </p>
           </div>
         )}

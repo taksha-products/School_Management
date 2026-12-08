@@ -22,7 +22,7 @@ organizationsRouter.get(
     const orgId = getScopedOrganizationId(authReq, res)!;
 
     const org = await Organization.findById(orgId).select(
-      "institutionType grades currentAcademicYear"
+      "institutionType grades currentAcademicYear features featureOverrides"
     );
 
     if (!org) {
@@ -34,7 +34,9 @@ organizationsRouter.get(
       success: true,
       data: {
         ...resolveOrgGradeConfig(org),
-        currentAcademicYear: resolveAcademicYear(org.currentAcademicYear)
+        currentAcademicYear: resolveAcademicYear(org.currentAcademicYear),
+        // Which modules the school has, so every signed-in user's menu shows the same ones.
+        enabledFeatures: org.enabledFeatures
       },
       message: "Organization config fetched successfully"
     });

@@ -6,6 +6,8 @@
 process.env.JWT_SECRET = "integration-access-secret";
 process.env.JWT_REFRESH_SECRET = "integration-refresh-secret";
 process.env.COOKIE_SECURE = "false";
+process.env.EMAIL_PROVIDER = "memory";
+process.env.FRONTEND_URL = "https://school.test";
 
 import type { AddressInfo } from "node:net";
 

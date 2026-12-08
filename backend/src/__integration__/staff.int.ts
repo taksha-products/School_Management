@@ -15,9 +15,12 @@ import { Organization } from "../models/Organization";
 import { PasswordToken } from "../models/PasswordToken";
 import { RefreshToken } from "../models/RefreshToken";
 import { User } from "../models/User";
+import { resetEmailForTests, sentEmailsForTests } from "../services/email";
 import authRouter from "../routes/auth";
+import orgOrganizationRouter from "../routes/org/organization";
 import { orgStaffRouter } from "../routes/org/staff";
 import orgUsersRouter from "../routes/org/users";
+import organizationsRouter from "../routes/organizations";
 import { passwordRouter } from "../routes/password";
 import { staffSelfRouter } from "../routes/staffSelf";
 import { hashToken } from "../utils/tokenHash";
@@ -28,6 +31,8 @@ const app = buildApp((a) => {
   a.use("/api/org/users", orgUsersRouter);
   a.use("/api/org/staff", orgStaffRouter);
   a.use("/api/staff/me", staffSelfRouter);
+  a.use("/api/org/organization", orgOrganizationRouter);
+  a.use("/api/organizations", organizationsRouter);
 });
 
 // ---------------------------------------------------------------------------------------
@@ -64,7 +69,16 @@ const seed = async () => {
 const adminA = async () => (await login("admin@a.test", ADMIN_PASSWORD)).client;
 const adminB = async () => (await login("admin@b.test", ADMIN_PASSWORD)).client;
 
-/** Admin A adds a staff member; returns the new id and the invite token. */
+/** The token in the newest email sent to this address, as the staff member would open it. */
+const tokenFromEmail = (address: string): string => {
+  const email = [...sentEmailsForTests()].reverse().find((e) => e.to.address === address);
+  assert.ok(email, `no email was sent to ${address}`);
+  const match = /set-password\?token=([A-Za-z0-9_-]+)/.exec(email.text);
+  assert.ok(match, "the email has no set-password link");
+  return match[1]!;
+};
+
+/** Admin A adds a staff member; returns the new id and the token from the invite email. */
 const addStaff = async (admin: Client, overrides: Record<string, unknown> = {}) => {
   const res = await admin.post("/api/org/staff", {
     name: "Asha Teacher",
@@ -74,7 +88,10 @@ const addStaff = async (admin: Client, overrides: Record<string, unknown> = {}) 
     ...overrides
   });
   assert.equal(res.status, 201, JSON.stringify(res.body));
-  return { id: res.body.data.staff._id as string, token: res.body.data.link.token as string, res };
+  assert.equal(res.body.data.email.sent, true);
+  assert.equal("link" in res.body.data, false, "the admin must never receive the link");
+  const address = ((overrides.email as string) ?? "asha@a.test").toLowerCase();
+  return { id: res.body.data.staff._id as string, token: tokenFromEmail(address), res };
 };
 
 /** Adds a staff member and accepts the invite; returns a signed-in client. */
@@ -96,7 +113,10 @@ after(async () => {
   await stopServer?.();
 });
 
-beforeEach(seed);
+beforeEach(async () => {
+  resetEmailForTests();
+  await seed();
+});
 
 // ---------------------------------------------------------------------------------------
 // Tests
@@ -378,15 +398,17 @@ describe("password links issued by the admin", () => {
     const admin = await adminA();
     const { id, client, email } = await activeStaff(admin);
 
-    const first = await admin.post(`/api/org/staff/${id}/link`, { purpose: "reset" });
+    await admin.post(`/api/org/staff/${id}/link`, { purpose: "reset" });
+    const firstToken = tokenFromEmail(email);
     const second = await admin.post(`/api/org/staff/${id}/link`, { purpose: "reset" });
     assert.equal(second.status, 200);
+    const secondToken = tokenFromEmail(email);
 
     const visitor = new Client();
-    const old = await visitor.post("/api/auth/password/set", { token: first.body.data.link.token, password: "newpass2026" });
+    const old = await visitor.post("/api/auth/password/set", { token: firstToken, password: "newpass2026" });
     assert.equal(old.body.code, "LINK_INVALID");
 
-    const used = await visitor.post("/api/auth/password/set", { token: second.body.data.link.token, password: "newpass2026" });
+    const used = await visitor.post("/api/auth/password/set", { token: secondToken, password: "newpass2026" });
     assert.equal(used.status, 200);
 
     assert.equal((await client.get("/api/auth/me")).status, 401);
@@ -400,10 +422,11 @@ describe("password links issued by the admin", () => {
     const { id, token } = await addStaff(admin);
     const resend = await admin.post(`/api/org/staff/${id}/link`, { purpose: "invite" });
     assert.equal(resend.status, 200);
+    const resentToken = tokenFromEmail("asha@a.test");
     const visitor = new Client();
     assert.equal((await visitor.post("/api/auth/password/link-info", { token })).status, 400);
     assert.equal(
-      (await visitor.post("/api/auth/password/link-info", { token: resend.body.data.link.token })).status,
+      (await visitor.post("/api/auth/password/link-info", { token: resentToken })).status,
       200
     );
 
@@ -412,9 +435,62 @@ describe("password links issued by the admin", () => {
     assert.equal(blocked.status, 400);
     // A link issued before deactivation no longer works either.
     assert.equal(
-      (await visitor.post("/api/auth/password/link-info", { token: resend.body.data.link.token })).status,
+      (await visitor.post("/api/auth/password/link-info", { token: resentToken })).status,
       400
     );
+  });
+});
+
+describe("emailing invite and reset links", () => {
+  it("emails the invite to the staff member with the school's name and a working link", async () => {
+    const admin = await adminA();
+    const res = await admin.post("/api/org/staff", {
+      name: "Asha <b>Teacher</b>",
+      email: "Asha@A.test",
+      staffRole: "teacher"
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.deepEqual(
+      { to: res.body.data.email.to, sent: res.body.data.email.sent, purpose: res.body.data.email.purpose },
+      { to: "asha@a.test", sent: true, purpose: "invite" }
+    );
+    assert.equal(JSON.stringify(res.body).includes("token"), false, "no link or token goes to the admin");
+
+    const [email] = sentEmailsForTests();
+    assert.equal(email?.to.address, "asha@a.test");
+    assert.equal(email?.subject, "Set up your School A staff account");
+    assert.match(email!.text, /https:\/\/school\.test\/set-password\?token=/);
+    assert.ok(email!.html.includes("Asha &lt;b&gt;Teacher&lt;/b&gt;"), "names are escaped in the HTML");
+
+    const visitor = new Client();
+    const info = await visitor.post("/api/auth/password/link-info", { token: tokenFromEmail("asha@a.test") });
+    assert.equal(info.status, 200);
+  });
+
+  it("emails a reset link, and says so when email cannot be sent", async () => {
+    const admin = await adminA();
+    const { id } = await activeStaff(admin);
+    const reset = await admin.post(`/api/org/staff/${id}/link`, { purpose: "reset" });
+    assert.equal(reset.status, 200);
+    assert.equal(reset.body.message, "Password reset link emailed to asha@a.test");
+    assert.equal(sentEmailsForTests().at(-1)?.subject, "Reset your School A staff password");
+
+    const saved = process.env.EMAIL_PROVIDER;
+    process.env.EMAIL_PROVIDER = "";
+    resetEmailForTests();
+    try {
+      const added = await admin.post("/api/org/staff", { name: "Ravi", email: "ravi@a.test", staffRole: "teacher" });
+      assert.equal(added.status, 201, "the account is still created");
+      assert.equal(added.body.data.email.sent, false);
+      assert.match(added.body.message, /could not be sent/);
+
+      const again = await admin.post(`/api/org/staff/${added.body.data.staff._id}/link`, { purpose: "invite" });
+      assert.equal(again.status, 502);
+      assert.equal(again.body.code, "EMAIL_FAILED");
+    } finally {
+      process.env.EMAIL_PROVIDER = saved;
+      resetEmailForTests();
+    }
   });
 });
 
@@ -460,6 +536,20 @@ describe("who can do what", () => {
     assert.equal((await other.post(`/api/org/staff/${id}/link`, { purpose: "reset" })).status, 404);
     assert.equal((await other.put(`/api/org/users/${id}`, { name: "Hacked" })).status, 404);
     assert.equal((await User.findById(id))?.name, "Asha Teacher");
+  });
+
+  it("staff read the school's modules from the shared config, not the admin-only settings", async () => {
+    const admin = await adminA();
+    const { client } = await activeStaff(admin);
+
+    assert.equal((await client.get("/api/org/organization")).status, 403);
+    const config = await client.get("/api/organizations/config");
+    assert.equal(config.status, 200, JSON.stringify(config.body));
+    assert.ok(Array.isArray(config.body.data.enabledFeatures));
+    assert.deepEqual(
+      config.body.data.enabledFeatures,
+      (await admin.get("/api/org/organization")).body.data.enabledFeatures
+    );
   });
 
   it("the staff routes never touch org admin accounts", async () => {
