@@ -1,6 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 
-import { clearUser } from "./auth";
+import { applyLoginUser, clearUser, type ApiUserPayload } from "./auth";
 import { dispatchSuperAdminTwoFactorGate } from "./twoFactorGate";
 
 const resolveBaseUrl = (): string => {
@@ -52,7 +52,12 @@ const redirectToLogin = (): void => {
 
 const refreshAccessToken = async (): Promise<boolean> => {
   try {
-    await api.post("/api/auth/refresh");
+    const response = await api.post<{ user?: ApiUserPayload }>("/api/auth/refresh");
+    // The refreshed session may carry different permissions (an admin changed them):
+    // update the in-memory user so menus and permission checks follow.
+    if (response.data?.user) {
+      applyLoginUser(response.data.user);
+    }
     return true;
   } catch {
     return false;

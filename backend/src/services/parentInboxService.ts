@@ -23,6 +23,8 @@ export const listParentNotifications = async (input: {
     type: string;
     publishedAt: string;
     read: boolean;
+    /** The parent's child this notification is about, if it targets one. */
+    studentId: string | null;
   }>;
   unreadCount: number;
 }> => {
@@ -67,7 +69,8 @@ export const listParentNotifications = async (input: {
       body: n.body,
       type: n.type,
       publishedAt: published.toISOString(),
-      read: readSet.has(toId(n._id))
+      read: readSet.has(toId(n._id)),
+      studentId: (n.studentIds ?? []).map(toId).find((id) => input.parentStudentIds.includes(id)) ?? null
     };
   });
 

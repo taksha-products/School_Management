@@ -5,6 +5,7 @@ import { Server as SocketServer, type Socket } from "socket.io";
 import { getAllowedOrigins } from "./cors";
 import { redisClient } from "./redis";
 import type { GpsPositionUpdateMessage } from "../types/gps";
+import { checkSession, getSessionState } from "../services/sessionVersion";
 import { verifyAccessToken } from "../utils/jwt";
 
 let io: SocketServer | undefined;
@@ -40,6 +41,11 @@ const extractAccessToken = (socket: Socket): string | undefined => {
   return cookieToken ?? handshakeToken;
 };
 
+/** Closes every live connection a user has open (used when their sessions are ended). */
+export const disconnectUserSockets = (userId: string): void => {
+  io?.in(`user:${userId}`).disconnectSockets(true);
+};
+
 export const initSocketServer = (httpServer: HttpServer): SocketServer => {
   const allowedOrigins = getAllowedOrigins();
 
@@ -65,6 +71,13 @@ export const initSocketServer = (httpServer: HttpServer): SocketServer => {
         return;
       }
 
+      // Same rule as the HTTP auth middleware: a deactivated user or a token issued before
+      // an access change may not open a live connection.
+      if (checkSession(payload.sessionVersion, await getSessionState(payload.userId)) !== "ok") {
+        next(new Error("Session expired"));
+        return;
+      }
+
       socket.data.userId = payload.userId;
       socket.data.organizationId = payload.organizationId;
       socket.data.role = payload.role;
@@ -85,6 +98,7 @@ export const initSocketServer = (httpServer: HttpServer): SocketServer => {
     }
 
     socket.join(`org:${organizationId}`);
+    socket.join(`user:${socket.data.userId as string}`);
 
     socket.on("subscribe_bus", (busId: string) => {
       if (typeof busId !== "string" || !busId.trim()) {

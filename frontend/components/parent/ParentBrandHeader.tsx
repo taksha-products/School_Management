@@ -1,8 +1,9 @@
 "use client";
 
-import { Bell, CircleHelp } from "lucide-react";
+import { CircleHelp } from "lucide-react";
 import type { CSSProperties, JSX } from "react";
 
+import { NotificationBell } from "@/components/parent/NotificationBell";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { useToast } from "@/components/ui/Toast";
 import { useOrgTheme } from "@/hooks/useOrgTheme";
@@ -52,16 +53,7 @@ export const ParentBrandHeader = ({
           <p className="truncate text-[17px] font-bold tracking-tight text-[#171717]">{schoolName}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            aria-label="Notifications"
-            className="relative inline-flex h-9 w-9 items-center justify-center"
-            style={{ color: brandColor }}
-            onClick={() => showToast("info", "No new notifications.")}
-          >
-            <Bell className="h-[22px] w-[22px]" />
-            <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-600" />
-          </button>
+          <NotificationBell style={{ color: brandColor }} />
           <button
             type="button"
             aria-label="Help"

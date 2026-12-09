@@ -17,6 +17,17 @@ import type { Student } from "@/types";
 
 const CARD_ICONS: LucideIcon[] = [BookOpen, PencilRuler, School, Palette];
 
+type DayStatus = "present" | "absent" | "late" | "leave";
+type ParentChild = Student & { attendanceToday?: { date: string; status: DayStatus | null } };
+
+/** Today's attendance chip; nothing until the class has been marked. */
+const TODAY_CHIP: Record<DayStatus, { text: string; bg: string; fg: string }> = {
+  present: { text: "Present today", bg: "#DCF3E3", fg: "#1F6B3A" },
+  late: { text: "Late today", bg: "#FDF0D5", fg: "#8A5A00" },
+  absent: { text: "Absent today", bg: "#FDE7EB", fg: "#BE123C" },
+  leave: { text: "On leave today", bg: "#DFEFFB", fg: "#1D5F8C" }
+};
+
 const ParentDashboardPage = (): JSX.Element => {
   const [firstName, setFirstName] = useState("Parent");
 
@@ -30,7 +41,7 @@ const ParentDashboardPage = (): JSX.Element => {
   const childrenQuery = useQuery({
     queryKey: ["parent-children"],
     queryFn: async () =>
-      (await api.get<{ data: Student[] }>("/api/parent/children")).data.data
+      (await api.get<{ data: ParentChild[] }>("/api/parent/children")).data.data
   });
 
   const children = childrenQuery.data ?? [];
@@ -56,10 +67,12 @@ const ParentDashboardPage = (): JSX.Element => {
   );
 };
 
-const ChildBalanceCard = ({ child, index }: { child: Student; index: number }): JSX.Element => {
+const ChildBalanceCard = ({ child, index }: { child: ParentChild; index: number }): JSX.Element => {
   const orgAcademicYear = useAcademicYear();
   const pastel = pastelAt(index);
   const Icon = CARD_ICONS[index % CARD_ICONS.length]!;
+  const todayStatus = child.attendanceToday?.status;
+  const today = todayStatus ? TODAY_CHIP[todayStatus] : null;
 
   const feesQuery = useQuery({
     queryKey: ["parent-child-fees", child._id, orgAcademicYear],
@@ -89,8 +102,19 @@ const ChildBalanceCard = ({ child, index }: { child: Student; index: number }): 
     >
       <PastelDecor pastel={pastel} icon={Icon} />
 
-      <span className="absolute left-[18px] top-4 rounded-full bg-white/70 px-2.5 py-1 text-xs font-semibold text-[#3F3F46]">
-        Grade {child.grade}
+      <span className="absolute left-[18px] top-4 flex flex-wrap items-center gap-1.5">
+        <span className="rounded-full bg-white/70 px-2.5 py-1 text-xs font-semibold text-[#3F3F46]">
+          Grade {child.grade}
+        </span>
+        {today && (
+          <span
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
+            style={{ backgroundColor: today.bg, color: today.fg }}
+          >
+            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: today.fg }} aria-hidden />
+            {today.text}
+          </span>
+        )}
       </span>
 
       <div className="relative z-10 max-w-[62%]">

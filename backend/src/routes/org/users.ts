@@ -7,7 +7,10 @@ import { orgScope } from "../../middleware/orgScope";
 import { isOrgAdmin } from "../../middleware/roleCheck";
 import { Student } from "../../models/Student";
 import { User, type IUser } from "../../models/User";
+import { resolveStaffPermissions } from "../../config/staffRoles";
+import { disconnectUserSockets } from "../../config/socket";
 import { syncParentDetailsToLinkedStudents } from "../../services/parentProvisioning";
+import { bumpSessionVersion } from "../../services/sessionVersion";
 import { asyncHandler } from "../../utils/asyncHandler";
 import { getScopedOrganizationId } from "../../utils/orgFilter";
 import { paginate, parsePaginationQuery } from "../../utils/paginate";
@@ -203,14 +206,71 @@ orgUsersRouter.put(
   ...orgUserGuard,
   asyncHandler(async (req, res) => {
     const authReq = req as AuthenticatedRequest;
-    const updates = { ...req.body } as Record<string, unknown>;
-    delete updates.passwordHash;
-    delete updates.organizationId;
-    delete updates.role;
+    const body = (req.body ?? {}) as Record<string, unknown>;
 
-    if (typeof updates.password === "string") {
-      updates.passwordHash = await bcrypt.hash(updates.password, 10);
-      delete updates.password;
+    // Only staff and parent accounts of this school can be edited here, and only these
+    // fields. Anything else in the body (password hash, 2FA secret, role, ...) is ignored.
+    const target = Types.ObjectId.isValid(String(req.params.id))
+      ? await User.findOne({
+          _id: req.params.id,
+          ...orgFilterForUser(authReq, res),
+          role: { $in: ["staff", "parent"] }
+        }).select("role email staffRole staffPermissions")
+      : null;
+    if (!target) {
+      res.status(404).json({
+        success: false,
+        data: null,
+        message: "User not found in this organization"
+      });
+      return;
+    }
+
+    const updates: Record<string, unknown> = {};
+    if (typeof body.name === "string" && body.name.trim()) {
+      updates.name = body.name.trim();
+    }
+    if (typeof body.email === "string" && body.email.trim() && body.email.trim().toLowerCase() !== target.email) {
+      updates.email = body.email.trim().toLowerCase();
+    }
+    if (typeof body.phone === "string") {
+      updates.phone = body.phone;
+    }
+    if (target.role === "staff" && body.staffPermissions && typeof body.staffPermissions === "object") {
+      updates.staffPermissions = resolveStaffPermissions(
+        target.staffRole ?? "custom",
+        { ...target.staffPermissions, ...(body.staffPermissions as object) }
+      );
+    }
+    if (target.role === "parent" && Array.isArray(body.parentStudentIds)) {
+      const ids = body.parentStudentIds.map(String);
+      const valid =
+        ids.every((id) => Types.ObjectId.isValid(id)) &&
+        (await Student.countDocuments({
+          _id: { $in: ids.map((id) => new Types.ObjectId(id)) },
+          organizationId: getScopedOrganizationId(authReq, res)
+        })) === new Set(ids).size;
+      if (!valid) {
+        res.status(400).json({
+          success: false,
+          data: null,
+          message: "One or more parentStudentIds are invalid for this organization"
+        });
+        return;
+      }
+      updates.parentStudentIds = [...new Set(ids)].map((id) => new Types.ObjectId(id));
+    }
+    if (typeof body.password === "string") {
+      if (body.password.length < 6) {
+        res.status(400).json({
+          success: false,
+          data: null,
+          message: "Password must be at least 6 characters"
+        });
+        return;
+      }
+      updates.passwordHash = await bcrypt.hash(body.password, 10);
+      updates.passwordSetAt = new Date();
     }
 
     if (typeof updates.phone === "string") {
@@ -255,6 +315,14 @@ orgUsersRouter.put(
       return;
     }
 
+    if (updates.passwordHash || updates.email) {
+      await bumpSessionVersion(user._id, { endSessions: true });
+      disconnectUserSockets(user._id.toString());
+    } else if (updates.staffPermissions || updates.parentStudentIds) {
+      // Both are carried in the access token, so refresh it.
+      await bumpSessionVersion(user._id);
+    }
+
     let studentsSynced = 0;
     if (user.role === "parent" && (updates.name || updates.phone)) {
       studentsSynced = await syncParentDetailsToLinkedStudents({
@@ -292,11 +360,20 @@ orgUsersRouter.put(
       return;
     }
 
-    const user = await User.findOneAndUpdate(
-      { _id: req.params.id, ...orgFilterForUser(authReq, res) },
-      { isActive },
-      { new: true }
-    );
+    const user = Types.ObjectId.isValid(String(req.params.id))
+      ? await User.findOneAndUpdate(
+          { _id: req.params.id, ...orgFilterForUser(authReq, res), role: { $in: ["staff", "parent"] } },
+          { isActive },
+          { new: true }
+        )
+      : null;
+
+    if (user) {
+      await bumpSessionVersion(user._id, { endSessions: !isActive });
+      if (!isActive) {
+        disconnectUserSockets(user._id.toString());
+      }
+    }
 
     if (!user) {
       res.status(404).json({
@@ -321,11 +398,18 @@ orgUsersRouter.delete(
   asyncHandler(async (req, res) => {
     const authReq = req as AuthenticatedRequest;
 
-    const user = await User.findOneAndUpdate(
-      { _id: req.params.id, ...orgFilterForUser(authReq, res) },
-      { isActive: false },
-      { new: true }
-    );
+    const user = Types.ObjectId.isValid(String(req.params.id))
+      ? await User.findOneAndUpdate(
+          { _id: req.params.id, ...orgFilterForUser(authReq, res), role: { $in: ["staff", "parent"] } },
+          { isActive: false },
+          { new: true }
+        )
+      : null;
+
+    if (user) {
+      await bumpSessionVersion(user._id, { endSessions: true });
+      disconnectUserSockets(user._id.toString());
+    }
 
     if (!user) {
       res.status(404).json({

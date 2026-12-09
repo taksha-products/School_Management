@@ -5,6 +5,8 @@ import { Types } from "mongoose";
 import { auth, type AuthenticatedRequest } from "../../middleware/auth";
 import { isSuperAdmin } from "../../middleware/roleCheck";
 import { User, type IUser, type UserRole } from "../../models/User";
+import { disconnectUserSockets } from "../../config/socket";
+import { bumpSessionVersion } from "../../services/sessionVersion";
 import { syncParentDetailsToLinkedStudents } from "../../services/parentProvisioning";
 import { asyncHandler } from "../../utils/asyncHandler";
 import { paginate, parsePaginationQuery } from "../../utils/paginate";
@@ -299,6 +301,14 @@ superAdminUsersRouter.put(
         message: "User not found"
       });
       return;
+    }
+
+    // Password, email and status changes apply at once, not when the access token expires.
+    if (updates.passwordHash || updates.email || updates.isActive === false) {
+      await bumpSessionVersion(user._id, { endSessions: true });
+      disconnectUserSockets(user._id.toString());
+    } else if (updates.isActive === true) {
+      await bumpSessionVersion(user._id);
     }
 
     let studentsSynced = 0;

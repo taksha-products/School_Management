@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type JSX } from "react";
 
+import { NotificationBell } from "@/components/parent/NotificationBell";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { bootstrapSession } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -86,6 +87,8 @@ export const ParentDesktopHeader = (): JSX.Element => {
           })}
         </nav>
 
+        <div className="flex items-center gap-2">
+        <NotificationBell className="text-gray-600 hover:bg-gray-50 hover:text-primary" />
         <Link
           href="/parent/account"
           className="flex items-center gap-3"
@@ -96,6 +99,7 @@ export const ParentDesktopHeader = (): JSX.Element => {
             {initials}
           </span>
         </Link>
+        </div>
       </div>
     </header>
   );

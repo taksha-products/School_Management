@@ -1,6 +1,8 @@
 export type AdminNavIcon =
   | "LayoutDashboard"
   | "Users"
+  | "ClipboardCheck"
+  | "UserCog"
   | "Coins"
   | "Bus"
   | "MapPin"
@@ -43,6 +45,22 @@ export const adminNav: AdminNavItem[] = [
       href: "/admin/bulk/upload-students",
       title: "Import students"
     }
+  },
+  {
+    label: "Classes",
+    href: "/admin/attendance",
+    icon: "ClipboardCheck",
+    children: [
+      { label: "Attendance today", href: "/admin/attendance" },
+      { label: "Monthly summary", href: "/admin/attendance-summary" },
+      { label: "Class teachers", href: "/admin/classes" }
+    ]
+  },
+  {
+    // Staff attendance, leave and payroll join this section as they ship.
+    label: "Staff",
+    href: "/admin/staff/directory",
+    icon: "UserCog"
   },
   {
     label: "Fees",
@@ -88,8 +106,8 @@ export const adminNav: AdminNavItem[] = [
     href: "/admin/settings",
     icon: "Settings",
     children: [
-      { label: "Staff accounts", href: "/admin/settings/staff" },
       { label: "Parent accounts", href: "/admin/settings/parents" },
+      { label: "Attendance", href: "/admin/settings/attendance" },
       { label: "Organization", href: "/admin/settings/organization" },
       { label: "Branding", href: "/admin/settings/branding" },
       { label: "Security", href: "/admin/settings/security" }

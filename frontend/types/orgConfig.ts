@@ -19,6 +19,8 @@ export interface OrgGradeConfig {
   grades: OrgGradeEntry[];
   /** Org's current academic year, e.g. "2026-27". */
   currentAcademicYear?: string;
+  /** Modules switched on for the school (e.g. "gps"). */
+  enabledFeatures?: string[];
 }
 
 export interface InstitutionTemplate {
