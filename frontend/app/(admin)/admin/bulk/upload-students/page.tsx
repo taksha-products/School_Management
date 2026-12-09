@@ -51,7 +51,18 @@ const UploadStudentsPage = (): JSX.Element => {
           ]
         : []),
       { column: "Parent Name", required: "Yes", format: "Text", example: "Suresh Sharma" },
-      { column: "Parent Phone", required: "Yes", format: "10 digits", example: "9876543210" },
+      {
+        column: "Parent WhatsApp",
+        required: "Yes",
+        format: "10-digit WhatsApp number (preferred for OTP & alerts)",
+        example: "9876543210"
+      },
+      {
+        column: "Parent Email",
+        required: "No",
+        format: "Valid email when provided (used for parent account)",
+        example: "suresh@email.com"
+      },
       { column: "Address", required: "No", format: "Text", example: "123 MG Road, Bengaluru" },
       { column: "Academic Year", required: "Yes", format: "YYYY-YY", example: orgAcademicYear }
     ];
@@ -396,7 +407,8 @@ const UploadStudentsPage = (): JSX.Element => {
                           <th>Grade</th>
                           {hasAnySections && <th>Section</th>}
                           <th>Parent</th>
-                          <th>Phone</th>
+                          <th>WhatsApp</th>
+                          <th>Email</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -408,6 +420,7 @@ const UploadStudentsPage = (): JSX.Element => {
                             {hasAnySections && <td>{row.section ?? "—"}</td>}
                             <td>{row.parentName}</td>
                             <td>{row.parentPhone}</td>
+                            <td>{row.parentEmail ?? "—"}</td>
                           </tr>
                         ))}
                       </tbody>

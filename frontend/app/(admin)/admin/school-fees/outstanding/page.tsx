@@ -86,9 +86,6 @@ const OutstandingPage = (): JSX.Element => {
       title="Outstanding School Fees"
       action={
         <div className="flex flex-wrap gap-2">
-          <Link href="/admin/bulk/fee-collection">
-            <Button variant="secondary">Bulk collect</Button>
-          </Link>
           <Link href="/admin/fees/collect">
             <Button>Collect fees</Button>
           </Link>

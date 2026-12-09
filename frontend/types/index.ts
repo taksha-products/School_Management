@@ -1,9 +1,22 @@
+/** Boarding point on a bus route; fare is monthly fee from route source to this stop. */
+export interface BusStop {
+  name: string;
+  order: number;
+  fareFromSource: number;
+}
+
 export interface Bus {
   _id: string;
   busNumber: string;
   routeName: string;
   /** Short route number shown on the live map, e.g. "R5". */
   routeNumber?: string;
+  /** Route start (first area / source). */
+  routeSource?: string;
+  /** Route end (typically school). */
+  routeDestination?: string;
+  /** Ordered stops with fare from source. */
+  stops?: BusStop[];
   driverName: string;
   driverPhone: string;
   capacity: number;

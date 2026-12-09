@@ -9,6 +9,7 @@ import { User } from "../models/User";
 import type { TrailPoint } from "../types/gps";
 import { getCached, orgCacheKey, setCached } from "../utils/cache";
 import { thinTrail } from "../utils/trail";
+import { resolveEveningDrop } from "../utils/transportStops";
 import { MAX_FUTURE_SKEW_MS } from "./positionIngest";
 
 /**
@@ -155,7 +156,7 @@ const findCurrentBus = async (
       organizationId: orgObjectId,
       status: "active"
     })
-      .select("busNumber routeName routeNumber driverName")
+      .select("busNumber routeName routeNumber routeSource driverName")
       .lean();
     if (bus) {
       result = {
@@ -166,7 +167,8 @@ const findCurrentBus = async (
         driverName: bus.driverName,
         stops: {
           pickup: transport.pickupStop?.trim() || null,
-          drop: transport.dropStop?.trim() || null
+          drop:
+            resolveEveningDrop(transport.pickupStop, transport.dropStop, bus.routeSource) || null
         }
       };
     }

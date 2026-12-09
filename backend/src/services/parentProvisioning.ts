@@ -189,6 +189,7 @@ export const ensureParentAccountsForStudents = async (
     _id: Types.ObjectId;
     parentName: string;
     parentPhone: string;
+    parentEmail?: string;
   }>
 ): Promise<{
   created: number;
@@ -207,7 +208,8 @@ export const ensureParentAccountsForStudents = async (
         organizationId,
         studentId: student._id,
         parentName: student.parentName,
-        parentPhone: student.parentPhone
+        parentPhone: student.parentPhone,
+        parentEmail: student.parentEmail
       });
       results.push(result);
       if (result.created) {

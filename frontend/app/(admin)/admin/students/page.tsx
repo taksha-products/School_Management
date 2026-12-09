@@ -34,7 +34,12 @@ const studentSchema = z.object({
   parentName: z.string().min(2, "Parent name is required"),
   parentPhone: z
     .string()
-    .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number"),
+    .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit WhatsApp / mobile number"),
+  parentEmail: z
+    .string()
+    .email("Enter a valid email")
+    .optional()
+    .or(z.literal("")),
   address: z.string().optional(),
   status: z.enum(["active", "inactive"]),
   academicYear: z.string().min(4)
@@ -153,6 +158,7 @@ const StudentsPage = (): JSX.Element => {
     mutationFn: async (payload: StudentForm) => {
       const body = {
         ...payload,
+        parentEmail: payload.parentEmail?.trim() || undefined,
         section:
           selectedGradeSections.length > 0 ? payload.section || undefined : undefined
       };
@@ -588,13 +594,25 @@ const StudentsPage = (): JSX.Element => {
           <div>
             <input
               {...form.register("parentPhone")}
-              placeholder="Parent Phone * (10-digit)"
+              placeholder="Parent WhatsApp * (10-digit)"
               className="w-full rounded border px-3 py-2"
             />
             <p className="mt-1 text-xs text-slate-500">
-              Creates or links the parent login for mobile OTP / web access.
+              Prefer the parent&apos;s WhatsApp number — used for OTP login and alerts.
             </p>
             <p className="mt-1 text-xs text-rose-500">{form.formState.errors.parentPhone?.message}</p>
+          </div>
+          <div>
+            <input
+              {...form.register("parentEmail")}
+              placeholder="Parent Email (optional)"
+              type="email"
+              className="w-full rounded border px-3 py-2"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              When provided, used as the parent account email (no dummy address).
+            </p>
+            <p className="mt-1 text-xs text-rose-500">{form.formState.errors.parentEmail?.message}</p>
           </div>
           <textarea {...form.register("address")} placeholder="Address" className="rounded border px-3 py-2" />
           <input

@@ -641,7 +641,6 @@ const seed = async (): Promise<void> => {
         amount: 5500,
         frequency: "monthly",
         dueDay: 10,
-        isOptional: false,
         category: "academic"
       },
       {
@@ -649,7 +648,6 @@ const seed = async (): Promise<void> => {
         amount: 2500,
         frequency: "quarterly",
         dueDay: 15,
-        isOptional: false,
         category: "facility"
       },
       {
@@ -657,7 +655,6 @@ const seed = async (): Promise<void> => {
         amount: 2000,
         frequency: "annual",
         dueDay: 10,
-        isOptional: true,
         category: "other"
       }
     ],

@@ -65,7 +65,8 @@ const buildStudentTemplateHeaders = (orgConfig: OrgGradeConfig): TemplateHeader[
       ? [{ key: "section", header: "Section", example: orgConfig.grades[0]?.sections[0] ?? "A" }]
       : []),
     { key: "parentName", header: "Parent Name", example: "Suresh Sharma" },
-    { key: "parentPhone", header: "Parent Phone", example: "9876543210" },
+    { key: "parentPhone", header: "Parent WhatsApp", example: "9876543210" },
+    { key: "parentEmail", header: "Parent Email", example: "suresh@email.com" },
     { key: "address", header: "Address", example: "123 MG Road, Bengaluru" },
     { key: "academicYear", header: "Academic Year", example: getCurrentAcademicYear() }
   ];
@@ -82,6 +83,8 @@ const transportTemplateHeaders: TemplateHeader[] = [
   { key: "effectiveFrom", header: "Effective From", example: `${getCurrentAcademicYear().slice(0, 4)}-04-01` }
 ];
 
+const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 type PreviewRow = {
   row: number;
   name: string;
@@ -89,6 +92,7 @@ type PreviewRow = {
   section?: string;
   parentName: string;
   parentPhone: string;
+  parentEmail?: string;
   address?: string;
   academicYear: string;
   status: "valid" | "warning" | "error";
@@ -142,7 +146,8 @@ const parseStudentImportRow = (
   const grade = trimString(row.Grade);
   const section = trimString(row.Section);
   const parentName = trimString(row["Parent Name"]);
-  const parentPhone = trimString(row["Parent Phone"]);
+  const parentPhone = trimString(row["Parent WhatsApp"] || row["Parent Phone"]);
+  const parentEmailRaw = trimString(row["Parent Email"]);
   const address = trimString(row.Address);
   const academicYear = trimString(row["Academic Year"]);
 
@@ -168,7 +173,11 @@ const parseStudentImportRow = (
     throw new Error("Parent Name is required");
   }
   if (!/^\d{10}$/.test(parentPhone)) {
-    throw new Error("Parent Phone must be 10 digits");
+    throw new Error("Parent WhatsApp must be 10 digits");
+  }
+  const parentEmail = parentEmailRaw ? parentEmailRaw.toLowerCase() : undefined;
+  if (parentEmail && !SIMPLE_EMAIL_RE.test(parentEmail)) {
+    throw new Error("Parent Email must be a valid email address");
   }
   if (!/^\d{4}-\d{2}$/.test(academicYear)) {
     throw new Error("Academic Year must be in YYYY-YY format");
@@ -181,6 +190,7 @@ const parseStudentImportRow = (
     section: gradeSections.length > 0 ? section : undefined,
     parentName,
     parentPhone,
+    parentEmail,
     address: address || undefined,
     academicYear
   };
@@ -377,7 +387,8 @@ bulkRouter.post(
               Grade: row.grade,
               Section: row.section ?? "",
               "Parent Name": row.parentName,
-              "Parent Phone": row.parentPhone,
+              "Parent WhatsApp": row.parentPhone,
+              "Parent Email": row.parentEmail ?? "",
               Address: row.address ?? "",
               "Academic Year": academicYear
             },
@@ -393,6 +404,7 @@ bulkRouter.post(
             section: validated.section,
             parentName: validated.parentName,
             parentPhone,
+            parentEmail: validated.parentEmail,
             address: validated.address,
             status: "active" as const,
             academicYear
@@ -416,21 +428,41 @@ bulkRouter.post(
       return;
     }
 
+    const insertPayload = toInsert.map(({ parentEmail: _parentEmail, ...student }) => student);
+    const emailByPhoneName = new Map(
+      toInsert.map((row) => [
+        `${row.parentPhone}|${row.name.toLowerCase()}`,
+        row.parentEmail
+      ])
+    );
+
+    const withParentEmail = (
+      docs: Array<{
+        _id: Types.ObjectId;
+        name: string;
+        parentName: string;
+        parentPhone: string;
+      }>
+    ) =>
+      docs.map((doc) => ({
+        _id: doc._id,
+        name: doc.name,
+        parentName: doc.parentName,
+        parentPhone: doc.parentPhone,
+        parentEmail: emailByPhoneName.get(`${doc.parentPhone}|${doc.name.toLowerCase()}`)
+      }));
+
     let insertedDocs: Array<{
       _id: Types.ObjectId;
       name: string;
       parentName: string;
       parentPhone: string;
+      parentEmail?: string;
     }> = [];
 
     try {
-      const inserted = await Student.insertMany(toInsert, { ordered: false });
-      insertedDocs = inserted.map((doc) => ({
-        _id: doc._id,
-        name: doc.name,
-        parentName: doc.parentName,
-        parentPhone: doc.parentPhone
-      }));
+      const inserted = await Student.insertMany(insertPayload, { ordered: false });
+      insertedDocs = withParentEmail(inserted);
     } catch (error: unknown) {
       const bulkError = error as {
         insertedDocs?: Array<{
@@ -441,12 +473,7 @@ bulkRouter.post(
         }>;
         writeErrors?: Array<{ index: number; err?: { errmsg?: string }; errmsg?: string }>;
       };
-      insertedDocs = (bulkError.insertedDocs ?? []).map((doc) => ({
-        _id: doc._id,
-        name: doc.name,
-        parentName: doc.parentName,
-        parentPhone: doc.parentPhone
-      }));
+      insertedDocs = withParentEmail(bulkError.insertedDocs ?? []);
       for (const writeError of bulkError.writeErrors ?? []) {
         const payload = toInsert[writeError.index];
         failures.push({
@@ -904,72 +931,6 @@ bulkRouter.post(
 );
 
 bulkRouter.post(
-  "/fees/mark-paid",
-  ...bulkGuard,
-  asyncHandler(async (req, res) => {
-    const authReq = req as AuthenticatedRequest;
-    const orgId = getScopedOrganizationId(authReq, res)!;
-    const { paymentIds, notes } = req.body as {
-      paymentIds?: string[];
-      paymentMode?: "cash";
-      notes?: string;
-    };
-
-    if (!Array.isArray(paymentIds) || paymentIds.length === 0) {
-      res.status(400).json({ success: false, data: null, message: "paymentIds[] are required" });
-      return;
-    }
-    if (paymentIds.length > 100) {
-      res.status(400).json({ success: false, data: null, message: "Maximum 100 payments per request" });
-      return;
-    }
-
-    const objectIds = paymentIds.filter(Types.ObjectId.isValid).map((id) => new Types.ObjectId(id));
-    const payments = await FeePayment.find({
-      _id: { $in: objectIds },
-      organizationId: new Types.ObjectId(orgId)
-    });
-
-    const alreadyPaidIds = new Set(
-      payments
-        .filter((payment) => payment.status === "paid")
-        .map((payment) => payment._id.toString())
-    );
-
-    const markableIds = payments
-      .filter((payment) => payment.status !== "paid")
-      .map((payment) => payment._id);
-
-    const result = await FeePayment.updateMany(
-      { _id: { $in: markableIds } },
-      {
-        $set: {
-          status: "paid",
-          paidAt: new Date(),
-          collectedBy: authReq.user?.userId ? new Types.ObjectId(authReq.user.userId) : undefined,
-          notes
-        }
-      }
-    );
-
-    for (const payment of payments) {
-      if (!alreadyPaidIds.has(payment._id.toString())) {
-        payment.amountPaid = payment.amount;
-        await payment.save();
-      }
-    }
-
-    res.json({
-      success: true,
-      data: {
-        marked: result.modifiedCount,
-        alreadyPaid: alreadyPaidIds.size
-      }
-    });
-  })
-);
-
-bulkRouter.post(
   "/fees/assign-structure",
   ...bulkGuard,
   asyncHandler(async (req, res) => {
@@ -1215,7 +1176,7 @@ bulkRouter.get(
       { key: "status", header: "Status", example: "" },
       { key: "academicYear", header: "Academic Year", example: "" },
       { key: "parentName", header: "Parent Name", example: "" },
-      { key: "parentPhone", header: "Parent Phone", example: "" },
+      { key: "parentPhone", header: "Parent WhatsApp", example: "" },
       { key: "address", header: "Address", example: "" },
       { key: "bus", header: "Bus", example: "" },
       { key: "pickupStop", header: "Pickup Stop", example: "" },

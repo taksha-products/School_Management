@@ -25,7 +25,12 @@ const studentSchema = z.object({
   parentName: z.string().min(2, "Parent name is required"),
   parentPhone: z
     .string()
-    .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number"),
+    .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit WhatsApp / mobile number"),
+  parentEmail: z
+    .string()
+    .email("Enter a valid email")
+    .optional()
+    .or(z.literal("")),
   address: z.string().optional(),
   status: z.enum(["active", "inactive"]),
   academicYear: z.string().min(4)
@@ -107,15 +112,19 @@ const StudentsPage = (): JSX.Element => {
 
   const mutation = useMutation({
     mutationFn: async (payload: StudentForm) => {
+      const body = {
+        ...payload,
+        parentEmail: payload.parentEmail?.trim() || undefined
+      };
       if (editing) {
         return api.put<{ data: Student; parentAccount?: ParentAccountProvision }>(
           `/api/students/${editing._id}`,
-          payload
+          body
         );
       }
       return api.post<{ data: Student; parentAccount?: ParentAccountProvision }>(
         "/api/students",
-        payload
+        body
       );
     },
     onSuccess: (response) => {
@@ -284,13 +293,23 @@ const StudentsPage = (): JSX.Element => {
           <p className="text-xs text-rose-500">{form.formState.errors.parentName?.message}</p>
           <input
             {...form.register("parentPhone")}
-            placeholder="Parent Phone * (10-digit)"
+            placeholder="Parent WhatsApp * (10-digit)"
             className="rounded border px-3 py-2"
           />
           <p className="text-xs text-slate-500">
-            Creates or links the parent login for mobile OTP / web access.
+            Prefer the parent&apos;s WhatsApp number — used for OTP login and alerts.
           </p>
           <p className="text-xs text-rose-500">{form.formState.errors.parentPhone?.message}</p>
+          <input
+            {...form.register("parentEmail")}
+            placeholder="Parent Email (optional)"
+            type="email"
+            className="rounded border px-3 py-2"
+          />
+          <p className="text-xs text-slate-500">
+            When provided, used as the parent account email (no dummy address).
+          </p>
+          <p className="text-xs text-rose-500">{form.formState.errors.parentEmail?.message}</p>
           <textarea {...form.register("address")} placeholder="Address" className="rounded border px-3 py-2" />
           <input
             {...form.register("academicYear")}

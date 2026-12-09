@@ -32,6 +32,7 @@ import {
 } from "../services/schoolFeeService";
 import { asyncHandler } from "../utils/asyncHandler";
 import { getScopedOrganizationId, orgFilter } from "../utils/orgFilter";
+import { resolveEveningDrop, resolveSchoolLabel } from "../utils/transportStops";
 
 // Ensure Bus is registered for transport.busId populate.
 void Bus;
@@ -60,7 +61,7 @@ parentRouter.get(
       ...orgFilter(authReq, res),
       studentId: { $in: childIds },
       status: "active"
-    }).populate("busId", "busNumber routeName");
+    }).populate("busId", "busNumber routeName routeSource");
 
     const transportByStudent = new Map(
       transports.map((t) => [String(t.studentId), t])
@@ -84,7 +85,11 @@ parentRouter.get(
 
     const data = children.map((child) => {
       const transport = transportByStudent.get(String(child._id));
-      const bus = transport?.busId as { busNumber?: string; routeName?: string } | null;
+      const bus = transport?.busId as {
+        busNumber?: string;
+        routeName?: string;
+        routeSource?: string;
+      } | null;
       return {
         ...child.toObject(),
         transport: transport
@@ -92,8 +97,13 @@ parentRouter.get(
               busNumber: bus?.busNumber,
               routeName: bus?.routeName,
               monthlyTransportFee: transport.monthlyTransportFee,
+              schoolLabel: resolveSchoolLabel(bus?.routeSource),
               pickupStop: transport.pickupStop,
-              dropStop: transport.dropStop,
+              dropStop: resolveEveningDrop(
+                transport.pickupStop,
+                transport.dropStop,
+                bus?.routeSource
+              ),
               trackingEnabled,
               liveState: trackingEnabled ? (liveStates.get(busIdOf(transport)) ?? null) : null
             }

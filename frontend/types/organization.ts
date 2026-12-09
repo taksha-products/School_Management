@@ -70,7 +70,7 @@ export const ORGANIZATION_FEATURE_DEFINITIONS: OrganizationFeatureDefinition[] =
   {
     key: "bulkOperations",
     label: "Bulk Operations",
-    description: "Bulk student upload, bus assignment, and fee collection."
+    description: "Bulk student upload, bus assignment, and fee structure assignment."
   },
   {
     key: "expenseTracking",

@@ -24,7 +24,11 @@ import {
 import { asyncHandler } from "../utils/asyncHandler";
 import { validate } from "../middleware/validate";
 import { getScopedOrganizationId, orgFilter } from "../utils/orgFilter";
-import { createBusValidation, updateBusValidation } from "../validators/buses";
+import {
+  createBusValidation,
+  normalizeBusStops,
+  updateBusValidation
+} from "../validators/buses";
 
 const busesRouter = Router();
 
@@ -44,6 +48,8 @@ const UPDATABLE_BUS_FIELDS = [
   "busNumber",
   "routeName",
   "routeNumber",
+  "routeSource",
+  "routeDestination",
   "driverName",
   "driverPhone",
   "capacity",
@@ -62,6 +68,15 @@ const pickBusUpdates = (body: Record<string, unknown>): Record<string, unknown> 
   }
   if (typeof updates.routeNumber === "string") {
     updates.routeNumber = updates.routeNumber.trim();
+  }
+  if (typeof updates.routeSource === "string") {
+    updates.routeSource = updates.routeSource.trim();
+  }
+  if (typeof updates.routeDestination === "string") {
+    updates.routeDestination = updates.routeDestination.trim();
+  }
+  if (body.stops !== undefined) {
+    updates.stops = normalizeBusStops(body.stops);
   }
   return updates;
 };
@@ -134,6 +149,9 @@ busesRouter.get(
           busNumber: 1,
           routeName: 1,
           routeNumber: 1,
+          routeSource: 1,
+          routeDestination: 1,
+          stops: 1,
           driverName: 1,
           driverPhone: 1,
           capacity: 1,
@@ -314,7 +332,7 @@ busesRouter.put(
 
     const bus = await Bus.findOneAndUpdate(
       { _id: req.params.id, ...orgFilter(authReq, res) },
-      updates,
+      { $set: updates },
       { new: true, runValidators: true }
     );
     if (!bus) {
