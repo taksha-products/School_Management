@@ -1,6 +1,6 @@
 "use client";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -21,12 +21,41 @@ import type { OutstandingStudent } from "@/types/schoolFees";
 
 const OutstandingPage = (): JSX.Element => {
   const { showToast } = useToast();
+  const queryClient = useQueryClient();
   const { gradeFilterOptions } = useOrgConfig();
   const [grade, setGrade] = useState("");
   const [feeHeadName, setFeeHeadName] = useState("");
   const [academicYear, setAcademicYear] = useAcademicYearState();
   const [page, setPage] = useState(1);
   const [isExporting, setIsExporting] = useState(false);
+
+  /** Creates this month's bus fee bills for every active transport student (idempotent). */
+  const generateBusBills = useMutation({
+    mutationFn: async () => {
+      const now = new Date();
+      const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      return (
+        await api.get<{
+          data: { createdCount: number; updatedCount: number; totalStudents: number };
+          message?: string;
+        }>("/api/fees/generate-monthly", { params: { month, academicYear } })
+      ).data;
+    },
+    onSuccess: (res) => {
+      const { createdCount, totalStudents } = res.data;
+      showToast(
+        "success",
+        createdCount > 0
+          ? `Created ${createdCount} bus fee bill${createdCount === 1 ? "" : "s"} (${totalStudents} transport students)`
+          : `Bus fee bills are already up to date (${totalStudents} transport students)`
+      );
+      void queryClient.invalidateQueries({ queryKey: ["school-fees-summary"] });
+      void queryClient.invalidateQueries({ queryKey: ["school-fees-outstanding"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard-fees"] });
+    },
+    onError: () => showToast("error", "Could not generate bus fee bills")
+  });
+
 
   useEffect(() => {
     setPage(1);
@@ -83,12 +112,16 @@ const OutstandingPage = (): JSX.Element => {
 
   return (
     <PageWrapper
-      title="Outstanding School Fees"
+      title="Outstanding Fees"
       action={
         <div className="flex flex-wrap gap-2">
-          <Link href="/admin/bulk/fee-collection">
-            <Button variant="secondary">Bulk collect</Button>
-          </Link>
+          <Button
+            variant="secondary"
+            disabled={generateBusBills.isPending}
+            onClick={() => generateBusBills.mutate()}
+          >
+            {generateBusBills.isPending ? "Generating…" : "Generate bus bills"}
+          </Button>
           <Link href="/admin/fees/collect">
             <Button>Collect fees</Button>
           </Link>
@@ -99,9 +132,15 @@ const OutstandingPage = (): JSX.Element => {
         <p className="text-sm text-slate-600">
           Total outstanding:{" "}
           <span className="text-xl font-bold text-rose-600">
-            {formatINR(summaryQuery.data?.totalOutstanding ?? 0)}
+            {formatINR(
+              (summaryQuery.data?.totalOutstanding ?? 0) +
+                rows.reduce((sum, r) => sum + (r.busBalance ?? 0), 0)
+            )}
           </span>{" "}
-          · {pagination?.total ?? 0} students with balance
+          · School {formatINR(summaryQuery.data?.totalOutstanding ?? 0)}
+          {" · "}Bus {formatINR(rows.reduce((sum, r) => sum + (r.busBalance ?? 0), 0))}
+          {" · "}
+          {pagination?.total ?? 0} students with balance
         </p>
       </Card>
       <Card>
@@ -147,7 +186,8 @@ const OutstandingPage = (): JSX.Element => {
                 <tr>
                   <th className="p-2">Student</th>
                   <th>Grade</th>
-                  <th>Total Due</th>
+                  <th>School Due</th>
+                  <th>Bus Due</th>
                   <th>Total Paid</th>
                   <th>Balance</th>
                   <th>Action</th>
@@ -158,7 +198,8 @@ const OutstandingPage = (): JSX.Element => {
                   <tr key={row.studentId} className="border-t border-slate-100">
                     <td className="p-2 font-medium">{row.studentName}</td>
                     <td>{row.grade}</td>
-                    <td>{formatINR(row.totalDue)}</td>
+                    <td>{formatINR(row.schoolBalance ?? row.balance)}</td>
+                    <td>{formatINR(row.busBalance ?? 0)}</td>
                     <td>{formatINR(row.totalPaid)}</td>
                     <td className="font-semibold text-rose-600">{formatINR(row.balance)}</td>
                     <td>

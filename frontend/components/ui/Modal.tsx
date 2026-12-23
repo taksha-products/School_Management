@@ -28,20 +28,19 @@ export const Modal = ({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={onClose}
       role="presentation"
     >
       <div
         className={cn(
-          "w-full rounded-2xl bg-white p-6 text-gray-900 shadow-[0_20px_60px_rgb(0_0_0/0.15)]",
+          "flex w-full flex-col rounded-2xl bg-white p-6 text-gray-900 shadow-[0_20px_60px_rgb(0_0_0/0.15)]",
           size === "xl"
-            ? "max-w-4xl"
+            ? "max-w-5xl"
             : size === "large"
-              ? "max-w-[600px]"
+              ? "max-w-[720px]"
               : "max-w-[480px]"
         )}
-        onClick={(e) => e.stopPropagation()}
         role="dialog"
+        aria-modal="true"
       >
         <div className="mb-4 flex items-center justify-between border-b border-gray-100 pb-4">
           <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
@@ -56,11 +55,11 @@ export const Modal = ({
         </div>
         <div>{children}</div>
         {footer !== undefined ? (
-          <div className="mt-4 flex justify-end gap-2.5 border-t border-gray-100 pt-4">
+          <div className="mt-4 flex shrink-0 justify-end gap-2.5 border-t border-gray-100 pt-4">
             {footer}
           </div>
         ) : (
-          <div className="mt-4 flex justify-end border-t border-gray-100 pt-4">
+          <div className="mt-4 flex shrink-0 justify-end border-t border-gray-100 pt-4">
             <Button variant="secondary" onClick={onClose}>
               Close
             </Button>

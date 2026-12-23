@@ -9,7 +9,6 @@ export interface FeeHead {
   amount: number;
   frequency: FeeHeadFrequency;
   dueDay: number;
-  isOptional: boolean;
   category: FeeHeadCategory;
 }
 
@@ -17,6 +16,8 @@ export interface FeeStructure {
   _id: string;
   name: string;
   academicYear: string;
+  /** Anchor due date for this structure in the academic year (ISO date). */
+  dueDate?: string;
   applicableGrades: string[];
   feeHeads: FeeHead[];
   isActive: boolean;
@@ -113,6 +114,8 @@ export interface OutstandingStudent {
   grade: string;
   totalDue: number;
   totalPaid: number;
+  schoolBalance?: number;
+  busBalance?: number;
   balance: number;
   overdueAmount: number;
 }

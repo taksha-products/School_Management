@@ -7,6 +7,7 @@ export interface BulkStudentPreviewRow {
   section?: string;
   parentName: string;
   parentPhone: string;
+  parentEmail?: string;
   address?: string;
   academicYear: string;
   status: BulkPreviewRowStatus;

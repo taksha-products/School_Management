@@ -34,7 +34,12 @@ const studentSchema = z.object({
   parentName: z.string().min(2, "Parent name is required"),
   parentPhone: z
     .string()
-    .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number"),
+    .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit WhatsApp / mobile number"),
+  parentEmail: z
+    .string()
+    .email("Enter a valid email")
+    .optional()
+    .or(z.literal("")),
   address: z.string().optional(),
   status: z.enum(["active", "inactive"]),
   academicYear: z.string().min(4)
@@ -55,6 +60,7 @@ const StudentsPage = (): JSX.Element => {
   const [open, setOpen] = useState(false);
   const [transportOpen, setTransportOpen] = useState(false);
   const [editing, setEditing] = useState<Student | null>(null);
+  const [selectedFeeStructureId, setSelectedFeeStructureId] = useState<string>("");
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [transportStudent, setTransportStudent] = useState<Student | null>(null);
   const [search, setSearch] = useState("");
@@ -149,12 +155,47 @@ const StudentsPage = (): JSX.Element => {
   const selectedGrade = form.watch("grade");
   const selectedGradeSections = getSectionsForGrade(selectedGrade);
 
+  const feeStructuresQuery = useQuery({
+    queryKey: ["fee-structures-for-student-edit"],
+    queryFn: async () =>
+      (
+        await api.get<{
+          data: Array<{ _id: string; name: string; academicYear: string; applicableGrades?: string[] }>;
+        }>("/api/fee-structure")
+      ).data.data,
+    enabled: open && Boolean(editing)
+  });
+
+  const editingLedgerQuery = useQuery({
+    queryKey: ["student-fee-assignment-edit", editing?._id, editing?.academicYear],
+    queryFn: async () =>
+      (
+        await api.get<{
+          data: { feeStructure?: { _id: string; name: string } | null };
+        }>("/api/school-fees/ledger", {
+          params: { studentId: editing?._id, academicYear: editing?.academicYear }
+        })
+      ).data.data,
+    enabled: open && Boolean(editing?._id)
+  });
+
+  useEffect(() => {
+    if (!open || !editing) {
+      setSelectedFeeStructureId("");
+      return;
+    }
+    const currentId = editingLedgerQuery.data?.feeStructure?._id ?? "";
+    setSelectedFeeStructureId(currentId);
+  }, [open, editing, editingLedgerQuery.data]);
+
   const mutation = useMutation({
     mutationFn: async (payload: StudentForm) => {
       const body = {
         ...payload,
+        parentEmail: payload.parentEmail?.trim() || undefined,
         section:
-          selectedGradeSections.length > 0 ? payload.section || undefined : undefined
+          selectedGradeSections.length > 0 ? payload.section || undefined : undefined,
+        ...(editing && selectedFeeStructureId ? { feeStructureId: selectedFeeStructureId } : {})
       };
       if (editing) {
         return api.put<{ data: Student; parentAccount?: ParentAccountProvision; message?: string }>(
@@ -556,57 +597,221 @@ const StudentsPage = (): JSX.Element => {
         </Card>
       )}
 
-      <Modal isOpen={open} onClose={() => setOpen(false)} title={editing ? "Edit Student" : "Add Student"}>
-        <form className="grid gap-3" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
-          <input {...form.register("name")} placeholder="Name" className="rounded border px-3 py-2" />
-          <select {...form.register("grade")} className="rounded border px-3 py-2">
-            <option value="">Select grade</option>
-            {gradeOptions.map((grade) => (
-              <option key={grade} value={grade}>
-                {grade}
-              </option>
-            ))}
-          </select>
-          {selectedGradeSections.length > 0 && (
-            <select {...form.register("section")} className="rounded border px-3 py-2">
-              <option value="">Select section</option>
-              {selectedGradeSections.map((section) => (
-                <option key={section} value={section}>
-                  {section}
-                </option>
-              ))}
-            </select>
-          )}
-          <div>
-            <input
-              {...form.register("parentName")}
-              placeholder="Parent Name *"
-              className="w-full rounded border px-3 py-2"
-            />
-            <p className="mt-1 text-xs text-rose-500">{form.formState.errors.parentName?.message}</p>
+      <Modal
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        title={editing ? "Edit Student" : "Add Student"}
+        size="large"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="admin-student-form" disabled={mutation.isPending}>
+              {mutation.isPending ? "Saving…" : editing ? "Save Changes" : "Save Student"}
+            </Button>
           </div>
+        }
+      >
+        <form
+          id="admin-student-form"
+          className="space-y-5"
+          onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
+        >
+          {/* Student Details */}
           <div>
-            <input
-              {...form.register("parentPhone")}
-              placeholder="Parent Phone * (10-digit)"
-              className="w-full rounded border px-3 py-2"
-            />
-            <p className="mt-1 text-xs text-slate-500">
-              Creates or links the parent login for mobile OTP / web access.
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Student Details
             </p>
-            <p className="mt-1 text-xs text-rose-500">{form.formState.errors.parentPhone?.message}</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Student Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  {...form.register("name")}
+                  placeholder="Enter full name"
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+                {form.formState.errors.name?.message && (
+                  <p className="mt-1 text-xs text-rose-500">{form.formState.errors.name.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Grade <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  {...form.register("grade")}
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="">Select grade</option>
+                  {gradeOptions.map((grade) => (
+                    <option key={grade} value={grade}>
+                      {grade}
+                    </option>
+                  ))}
+                </select>
+                {form.formState.errors.grade?.message && (
+                  <p className="mt-1 text-xs text-rose-500">{form.formState.errors.grade.message}</p>
+                )}
+              </div>
+
+              {selectedGradeSections.length > 0 ? (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Section
+                  </label>
+                  <select
+                    {...form.register("section")}
+                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  >
+                    <option value="">Select section</option>
+                    {selectedGradeSections.map((section) => (
+                      <option key={section} value={section}>
+                        {section}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Academic Year
+                  </label>
+                  <input
+                    {...form.register("academicYear")}
+                    placeholder="2026-27"
+                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+              )}
+
+              {selectedGradeSections.length > 0 && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Academic Year
+                  </label>
+                  <input
+                    {...form.register("academicYear")}
+                    placeholder="2026-27"
+                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Status</label>
+                <select
+                  {...form.register("status")}
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </div>
+            </div>
+
+            {!editing ? (
+              <p className="mt-2.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-800">
+                The active fee structure configured for the selected grade will be assigned automatically.
+              </p>
+            ) : (
+              <div className="mt-3">
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Fee Structure
+                </label>
+                <select
+                  value={selectedFeeStructureId}
+                  onChange={(e) => setSelectedFeeStructureId(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="">Keep current / unassigned</option>
+                  {(feeStructuresQuery.data ?? []).map((fs) => (
+                    <option key={fs._id} value={fs._id}>
+                      {fs.name} ({fs.academicYear})
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Changing the fee structure replaces unpaid dues with the selected structure (paid receipts are kept).
+                </p>
+              </div>
+            )}
           </div>
-          <textarea {...form.register("address")} placeholder="Address" className="rounded border px-3 py-2" />
-          <input
-            {...form.register("academicYear")}
-            placeholder="Academic Year"
-            className="rounded border px-3 py-2"
-          />
-          <select {...form.register("status")} className="rounded border px-3 py-2">
-            <option value="active">active</option>
-            <option value="inactive">inactive</option>
-          </select>
-          <Button type="submit">Save Student</Button>
+
+          {/* Parent / Guardian */}
+          <div className="border-t border-slate-100 pt-4">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Parent / Guardian
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Parent Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  {...form.register("parentName")}
+                  placeholder="Enter parent name"
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+                {form.formState.errors.parentName?.message && (
+                  <p className="mt-1 text-xs text-rose-500">
+                    {form.formState.errors.parentName.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Parent WhatsApp <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  {...form.register("parentPhone")}
+                  placeholder="10-digit mobile number"
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Used for parent OTP login and WhatsApp alerts.
+                </p>
+                {form.formState.errors.parentPhone?.message && (
+                  <p className="mt-0.5 text-xs text-rose-500">
+                    {form.formState.errors.parentPhone.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Parent Email <span className="font-normal text-slate-400">(optional)</span>
+                </label>
+                <input
+                  {...form.register("parentEmail")}
+                  placeholder="parent@example.com"
+                  type="email"
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+                {form.formState.errors.parentEmail?.message && (
+                  <p className="mt-1 text-xs text-rose-500">
+                    {form.formState.errors.parentEmail.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Address <span className="font-normal text-slate-400">(optional)</span>
+                </label>
+                <textarea
+                  {...form.register("address")}
+                  rows={2}
+                  placeholder="Residential address"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+            </div>
+          </div>
         </form>
       </Modal>
 

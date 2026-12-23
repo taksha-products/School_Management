@@ -53,7 +53,8 @@ export const adminNav: AdminNavItem[] = [
     children: [
       { label: "Attendance today", href: "/admin/attendance" },
       { label: "Monthly summary", href: "/admin/attendance-summary" },
-      { label: "Class teachers", href: "/admin/classes" }
+      { label: "Class teachers", href: "/admin/classes" },
+      { label: "Exams & Marks", href: "/admin/exams" }
     ]
   },
   {
@@ -97,7 +98,6 @@ export const adminNav: AdminNavItem[] = [
       { label: "Upload students", href: "/admin/bulk/upload-students" },
       { label: "Assign transport", href: "/admin/bulk/assign-buses" },
       { label: "Assign fee structure", href: "/admin/bulk/assign-fees" },
-      { label: "Bulk fee collection", href: "/admin/bulk/fee-collection" },
       { label: "Grade promotion", href: "/admin/bulk/grade-promotion" },
       { label: "Export data", href: "/admin/bulk/export" }
     ]

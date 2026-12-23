@@ -1,6 +1,10 @@
 import { Router } from "express";
 import { Types } from "mongoose";
 import { auth, type AuthenticatedRequest } from "../middleware/auth";
+import {
+  autoAssignGradeFeeStructure,
+  reassignStudentFeeStructure
+} from "../services/schoolFeeAssignmentService";
 import { orgScope } from "../middleware/orgScope";
 import { requireOrgScope } from "../middleware/requireOrgScope";
 import {
@@ -364,13 +368,23 @@ studentsRouter.post(
       student.parentUserId = new Types.ObjectId(parentAccount.parentUserId);
       await student.save();
 
+      const feeAssigned = await autoAssignGradeFeeStructure({
+        organizationId: orgId,
+        studentId: student._id,
+        grade: student.grade,
+        academicYear: student.academicYear
+      });
+
       res.status(201).json({
         success: true,
         data: student,
         parentAccount,
-        message: parentAccount.created
-          ? "Student created and parent account provisioned"
-          : "Student created and linked to existing parent account"
+        feeAssigned,
+        message: feeAssigned
+          ? `Student created and assigned "${feeAssigned.feeStructureName}"`
+          : parentAccount.created
+            ? "Student created and parent account provisioned"
+            : "Student created and linked to existing parent account"
       });
     } catch (error) {
       await Student.deleteOne({ _id: student._id });
@@ -401,11 +415,13 @@ studentsRouter.put(
       monthlyFee: _monthlyFee,
       monthlyTransportFee: _mtf,
       parentEmail,
+      feeStructureId,
       ...body
     } = req.body as Record<string, unknown> & {
       parentName?: string;
       parentPhone?: string;
       parentEmail?: string;
+      feeStructureId?: string;
     };
 
     const existing = await Student.findOne({
@@ -456,15 +472,28 @@ studentsRouter.put(
       existing.parentUserId = new Types.ObjectId(parentAccount.parentUserId);
       await existing.save();
 
+      const feeUpdated =
+        typeof feeStructureId === "string" && feeStructureId.trim()
+          ? await reassignStudentFeeStructure({
+              organizationId: orgId,
+              studentId: existing._id,
+              feeStructureId: feeStructureId.trim(),
+              academicYear: existing.academicYear
+            })
+          : null;
+
       res.json({
         success: true,
         data: existing,
         parentAccount,
-        message: phoneChanged
-          ? parentAccount.created
-            ? "Student updated; new parent account provisioned"
-            : "Student updated and re-linked to parent account"
-          : "Student updated successfully"
+        feeUpdated,
+        message: feeUpdated
+          ? `Student updated and assigned "${feeUpdated.feeStructureName}"`
+          : phoneChanged
+            ? parentAccount.created
+              ? "Student updated; new parent account provisioned"
+              : "Student updated and re-linked to parent account"
+            : "Student updated successfully"
       });
     } catch (error) {
       const statusCode =

@@ -8,7 +8,6 @@ export interface IFeeHead {
   amount: number;
   frequency: FeeHeadFrequency;
   dueDay: number;
-  isOptional: boolean;
   category: FeeHeadCategory;
 }
 
@@ -16,6 +15,8 @@ export interface IFeeStructure extends Document {
   organizationId: Types.ObjectId;
   name: string;
   academicYear: string;
+  /** First / anchor due date for this structure in the academic year. */
+  dueDate?: Date;
   applicableGrades: string[];
   feeHeads: IFeeHead[];
   isActive: boolean;
@@ -31,7 +32,6 @@ const feeHeadSchema = new Schema<IFeeHead>(
       required: true
     },
     dueDay: { type: Number, default: 10 },
-    isOptional: { type: Boolean, default: false },
     category: {
       type: String,
       enum: ["academic", "transport", "facility", "exam", "other"],
@@ -46,6 +46,7 @@ const feeStructureSchema = new Schema<IFeeStructure>(
     organizationId: { type: Schema.Types.ObjectId, ref: "Organization", required: true },
     name: { type: String, required: true },
     academicYear: { type: String, required: true },
+    dueDate: { type: Date },
     applicableGrades: [{ type: String }],
     feeHeads: { type: [feeHeadSchema], required: true },
     isActive: { type: Boolean, default: true }

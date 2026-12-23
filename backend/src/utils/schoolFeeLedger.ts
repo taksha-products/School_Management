@@ -56,10 +56,13 @@ export const formatMonthDisplay = (periodKey: string): string => {
 
 export const generatePeriodsForFeeHead = (
   feeHead: IFeeHead,
-  academicYear: string
+  academicYear: string,
+  structureDueDate?: Date | null
 ): PeriodEntry[] => {
   const startYear = parseAcademicYearStart(academicYear);
-  const dueDay = feeHead.dueDay || 10;
+  const anchor = structureDueDate ? new Date(structureDueDate) : null;
+  const dueDay =
+    (anchor && !Number.isNaN(anchor.getTime()) ? anchor.getUTCDate() : feeHead.dueDay) || 10;
 
   if (feeHead.frequency === "monthly") {
     return getAcademicYearMonthKeys(academicYear).map((periodLabel) => {
@@ -98,13 +101,17 @@ export const generatePeriodsForFeeHead = (
     return quarters;
   }
 
+  // Annual / one-time: use the structure's actual academic-year due date when set.
   if (feeHead.frequency === "annual") {
     const periodLabel = `Annual-${academicYear}`;
     return [
       {
         periodLabel,
         displayLabel: `Annual ${academicYear}`,
-        dueDate: buildDueDate(startYear, 4, dueDay)
+        dueDate:
+          anchor && !Number.isNaN(anchor.getTime())
+            ? new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth(), anchor.getUTCDate()))
+            : buildDueDate(startYear, 4, dueDay)
       }
     ];
   }
@@ -114,7 +121,10 @@ export const generatePeriodsForFeeHead = (
     {
       periodLabel,
       displayLabel: "One Time",
-      dueDate: buildDueDate(startYear, 4, dueDay)
+      dueDate:
+        anchor && !Number.isNaN(anchor.getTime())
+          ? new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth(), anchor.getUTCDate()))
+          : buildDueDate(startYear, 4, dueDay)
     }
   ];
 };
@@ -279,7 +289,7 @@ const buildLedgerEntriesForStudent = (
   }> = [];
 
   for (const feeHead of feeStructure.feeHeads ?? []) {
-    const periods = generatePeriodsForFeeHead(feeHead, academicYear);
+    const periods = generatePeriodsForFeeHead(feeHead, academicYear, feeStructure.dueDate);
     const amountDue = applyConcession(feeHead.amount, feeHead.name, concessions);
 
     for (const period of periods) {

@@ -20,7 +20,10 @@ export const getStaffNavItems = (): NavEntry[] => {
 
   // Class teachers, subject teachers and substitutes all have the Teacher role.
   if (user?.staffRole === "teacher") {
-    items.push({ href: "/staff/classes", label: "My Classes", icon: ClipboardCheck });
+    items.push(
+      { href: "/staff/classes", label: "My Classes", icon: ClipboardCheck },
+      { href: "/staff/marks", label: "Marks", icon: ChartNoAxesColumn }
+    );
   }
 
   if (canDo("canCollectFees")) {

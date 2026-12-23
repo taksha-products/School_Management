@@ -13,6 +13,8 @@ import {
 } from "../utils/schoolFeeLedger";
 import { getOrgReceiptBranding } from "./orgThemeService";
 
+import { resolveEveningDrop, resolveSchoolLabel } from "../utils/transportStops";
+
 // Ensure Bus is registered before transport.busId populate runs.
 void Bus;
 
@@ -207,7 +209,7 @@ export const buildStudentFeeLedgerView = async (
     organizationId: orgObjectId,
     studentId: studentObjectId,
     status: "active"
-  }).populate("busId", "busNumber routeName");
+  }).populate("busId", "busNumber routeName routeSource");
 
   const assignment = await StudentFeeAssignment.findOne({
     organizationId: orgObjectId,
@@ -306,7 +308,7 @@ export const buildStudentFeeLedgerView = async (
     }));
 
   const populatedBus = transport?.busId as
-    | { busNumber?: string; routeName?: string }
+    | { busNumber?: string; routeName?: string; routeSource?: string }
     | Types.ObjectId
     | null
     | undefined;
@@ -316,8 +318,13 @@ export const buildStudentFeeLedgerView = async (
           busNumber: populatedBus.busNumber ?? undefined,
           routeName: populatedBus.routeName ?? undefined,
           monthlyTransportFee: transport?.monthlyTransportFee,
+          schoolLabel: resolveSchoolLabel(populatedBus.routeSource),
           pickupStop: transport?.pickupStop,
-          dropStop: transport?.dropStop
+          dropStop: resolveEveningDrop(
+            transport?.pickupStop,
+            transport?.dropStop,
+            populatedBus.routeSource
+          )
         }
       : null;
 

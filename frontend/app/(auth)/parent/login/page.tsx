@@ -2,7 +2,6 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type JSX } from "react";
 import { useForm } from "react-hook-form";
@@ -296,16 +295,6 @@ const ParentLoginPage = (): JSX.Element => {
               {requestOtpMutation.isPending ? "Sending OTP..." : "Send OTP"}
             </button>
           </form>
-
-          <p className="mt-6 text-center text-[13px] text-[#737373]">
-            School staff?{" "}
-            <Link
-              href="/login"
-              className="font-medium text-[#F97316] transition hover:text-[#EA580C]"
-            >
-              Sign in with email
-            </Link>
-          </p>
         </>
       )}
     </LoginShell>

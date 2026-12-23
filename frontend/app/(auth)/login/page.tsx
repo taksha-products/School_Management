@@ -3,7 +3,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type JSX } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -241,16 +240,6 @@ const StaffLoginPage = (): JSX.Element => {
               {loginMutation.isPending ? "Signing in..." : "Sign In"}
             </button>
           </form>
-
-          <p className="mt-6 text-center text-[13px] text-[#737373]">
-            Parent?{" "}
-            <Link
-              href="/parent/login"
-              className="font-medium text-[#F97316] transition hover:text-[#EA580C]"
-            >
-              Sign in with mobile OTP
-            </Link>
-          </p>
         </>
       ) : (
         <>

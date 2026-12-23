@@ -16,6 +16,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useOrgTheme } from "@/hooks/useOrgTheme";
 import { useRazorpay, type RazorpayResponse } from "@/hooks/useRazorpay";
 import { api } from "@/lib/api";
+import type { ChildMarksResponse } from "@/types/marks";
 import { getUser } from "@/lib/auth";
 import {
   createPaymentOrder,
@@ -36,8 +37,8 @@ interface DueItem {
   status: string;
 }
 
-type Tab = "dues" | "history" | "attendance" | "transport";
-const TABS: readonly Tab[] = ["dues", "history", "attendance", "transport"];
+type Tab = "dues" | "history" | "attendance" | "marks" | "transport";
+const TABS: readonly Tab[] = ["dues", "history", "attendance", "marks", "transport"];
 
 const statusLabel = (status: string): string => {
   switch (status) {
@@ -100,6 +101,35 @@ const ChildFeesPage = (): JSX.Element => {
     enabled: tab === "history"
   });
 
+  const transportFeesQuery = useQuery({
+    queryKey: ["parent-child-transport-fees", params.studentId, academicYear],
+    queryFn: async () =>
+      (
+        await api.get<{
+          data: {
+            busNumber?: string;
+            routeName?: string;
+            monthlyTransportFee?: number | null;
+            dues: Array<{ _id: string; month: string; balance: number; status: string }>;
+          };
+        }>(
+          `/api/parent/children/${params.studentId}/transport-fees?academicYear=${encodeURIComponent(academicYear)}`
+        )
+      ).data.data,
+    enabled: Boolean(params.studentId)
+  });
+
+  const marksQuery = useQuery({
+    queryKey: ["parent-child-marks", params.studentId, academicYear],
+    queryFn: async () =>
+      (
+        await api.get<{ data: ChildMarksResponse }>(
+          `/api/parent/children/${params.studentId}/marks?academicYear=${encodeURIComponent(academicYear)}`
+        )
+      ).data.data,
+    enabled: tab === "marks"
+  });
+
   const ledger = ledgerQuery.data;
   const transport = child?.transport ?? null;
   const user = getUser();
@@ -119,21 +149,37 @@ const ChildFeesPage = (): JSX.Element => {
         }))
     ) ?? [];
 
-  const handlePayNow = async (item: DueItem): Promise<void> => {
-    const key = `${item.feeHeadName}-${item.displayLabel}`;
+  const combinedDue =
+    dues.length === 0
+      ? null
+      : {
+          totalBalance: dues.reduce((sum, d) => sum + d.balance, 0),
+          status: dues.some((d) => d.status === "overdue")
+            ? "overdue"
+            : dues.some((d) => d.status === "partial")
+              ? "partial"
+              : "pending",
+          earliestDueDate: dues
+            .map((d) => d.dueDate)
+            .filter((d): d is string => Boolean(d))
+            .sort()[0],
+          items: dues
+        };
+
+  const handlePayNow = async (items: DueItem[]): Promise<void> => {
+    if (items.length === 0) return;
+    const key = "combined-school-fee";
     setPayingKey(key);
     setLastReceipt(null);
     try {
       const intent = await createSchoolPaymentIntent(
         params.studentId,
         academicYear,
-        [
-          {
-            feeHeadName: item.feeHeadName,
-            periodLabel: item.periodLabel,
-            amountPaid: item.balance
-          }
-        ],
+        items.map((item) => ({
+          feeHeadName: item.feeHeadName,
+          periodLabel: item.periodLabel,
+          amountPaid: item.balance
+        })),
         { parent: true }
       );
 
@@ -191,6 +237,7 @@ const ChildFeesPage = (): JSX.Element => {
     { id: "dues", label: "Dues" },
     { id: "history", label: "History" },
     { id: "attendance", label: "Attendance" },
+    { id: "marks", label: "Marks" },
     { id: "transport", label: "Bus" }
   ];
 
@@ -254,50 +301,113 @@ const ChildFeesPage = (): JSX.Element => {
 
       {tab === "dues" ? (
         <div className="space-y-3">
-          {dues.length === 0 ? (
+          {!combinedDue ? (
             <Card className="rounded-2xl">
               <p className="text-sm text-gray-500">No outstanding dues. You&apos;re all clear.</p>
             </Card>
           ) : (
-            dues.map((item) => {
-              const key = `${item.feeHeadName}-${item.displayLabel}`;
-              const isPaying = payingKey === key;
-              return (
-                <Card key={key} className="rounded-2xl p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-bold text-gray-900">{item.feeHeadName}</p>
-                      <p className="mt-0.5 text-sm text-gray-500">{item.displayLabel}</p>
-                      {item.dueDate ? (
-                        <p className="mt-1 text-xs text-gray-400">
-                          Due {new Date(item.dueDate).toLocaleDateString("en-IN")}
-                        </p>
-                      ) : null}
+            <Card className="rounded-2xl p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-base font-bold text-gray-900">School Fee</p>
+                  <p className="mt-0.5 text-sm text-gray-500">
+                    {academicYear}
+                    {combinedDue.earliestDueDate
+                      ? ` · Due ${new Date(combinedDue.earliestDueDate).toLocaleDateString("en-IN")}`
+                      : ""}
+                  </p>
+                </div>
+                <Badge
+                  status={
+                    combinedDue.status === "overdue"
+                      ? "overdue"
+                      : combinedDue.status === "partial"
+                        ? "partial"
+                        : "pending"
+                  }
+                >
+                  {statusLabel(combinedDue.status)}
+                </Badge>
+              </div>
+
+              <ul className="mt-4 divide-y divide-gray-100 rounded-xl border border-gray-100 bg-gray-50/70 px-3">
+                {combinedDue.items.map((item) => (
+                  <li
+                    key={`${item.feeHeadName}-${item.periodLabel}`}
+                    className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-gray-900">{item.feeHeadName}</p>
+                      <p className="truncate text-xs text-gray-500">{item.displayLabel}</p>
                     </div>
-                    <Badge
-                      status={
-                        item.status === "overdue"
-                          ? "overdue"
-                          : item.status === "partial"
-                            ? "partial"
-                            : "pending"
-                      }
-                    >
-                      {statusLabel(item.status)}
-                    </Badge>
-                  </div>
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-xl font-extrabold text-gray-900">
+                    <p className="shrink-0 font-semibold text-gray-900">
                       {formatINR(item.balance)}
                     </p>
-                    <Button disabled={isPaying} onClick={() => void handlePayNow(item)}>
-                      {isPaying ? "…" : "Pay now"}
-                    </Button>
-                  </div>
-                </Card>
-              );
-            })
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xl font-extrabold text-gray-900">
+                  {formatINR(combinedDue.totalBalance)}
+                </p>
+                <Button
+                  disabled={payingKey === "combined-school-fee"}
+                  onClick={() => void handlePayNow(combinedDue.items)}
+                >
+                  {payingKey === "combined-school-fee" ? "…" : "Pay now"}
+                </Button>
+              </div>
+            </Card>
           )}
+
+          {(transportFeesQuery.data?.dues.length ?? 0) > 0 ||
+          (transport?.monthlyTransportFee ?? 0) > 0 ? (
+            <Card className="rounded-2xl p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-base font-bold text-gray-900">Transport Fee</p>
+                  <p className="mt-0.5 text-sm text-gray-500">
+                    {transport?.busNumber ? `Bus ${transport.busNumber}` : "School Bus"}
+                    {transport?.routeName ? ` · ${transport.routeName}` : ""}
+                  </p>
+                </div>
+                <Badge
+                  status={
+                    (transportFeesQuery.data?.dues ?? []).some((d) => d.status === "overdue")
+                      ? "overdue"
+                      : "pending"
+                  }
+                >
+                  {(transportFeesQuery.data?.dues.length ?? 0) > 0 ? "Due" : "Monthly"}
+                </Badge>
+              </div>
+
+              {(transportFeesQuery.data?.dues.length ?? 0) > 0 ? (
+                <ul className="mt-4 divide-y divide-gray-100 rounded-xl border border-gray-100 bg-gray-50/70 px-3">
+                  {(transportFeesQuery.data?.dues ?? []).map((d) => (
+                    <li
+                      key={d._id}
+                      className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                    >
+                      <span className="font-medium text-gray-900">{d.month}</span>
+                      <span className="font-semibold text-gray-900">{formatINR(d.balance)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+
+              <div className="mt-4 flex items-center justify-between">
+                <p className="text-xl font-extrabold text-gray-900">
+                  {(transportFeesQuery.data?.dues.length ?? 0) > 0
+                    ? formatINR(
+                        (transportFeesQuery.data?.dues ?? []).reduce((s, d) => s + d.balance, 0)
+                      )
+                    : `${formatINR(transport?.monthlyTransportFee ?? 0)} / mo`}
+                </p>
+              </div>
+            </Card>
+          ) : null}
         </div>
       ) : null}
 
@@ -334,6 +444,69 @@ const ChildFeesPage = (): JSX.Element => {
       ) : null}
 
       {tab === "attendance" ? <ChildAttendance studentId={params.studentId} /> : null}
+
+      {tab === "marks" ? (
+        <div className="space-y-4">
+          {marksQuery.isLoading ? (
+            <Card className="rounded-2xl">
+              <p className="text-sm text-gray-500">Loading marks…</p>
+            </Card>
+          ) : !marksQuery.data || marksQuery.data.exams.length === 0 ? (
+            <Card className="rounded-2xl">
+              <p className="text-sm text-gray-500">No published exam results yet.</p>
+            </Card>
+          ) : (
+            marksQuery.data.exams.map((exam) => (
+              <Card key={exam.examId} className="rounded-2xl p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-base font-bold text-gray-900">{exam.examName}</p>
+                    <p className="text-xs text-gray-500">
+                      {exam.examType}
+                      {exam.term ? ` · ${exam.term}` : ""}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-lg font-extrabold text-gray-900">
+                      {exam.totalObtained} / {exam.totalMax} ({exam.percentage}%)
+                    </p>
+                    <p className="text-xs font-semibold text-gray-500">
+                      Grade {exam.overallGrade}
+                    </p>
+                  </div>
+                </div>
+                <ul className="mt-4 divide-y divide-gray-100 rounded-xl border border-gray-100 bg-gray-50/70 px-3 text-sm">
+                  {exam.subjects.map((s) => (
+                    <li
+                      key={s.subject}
+                      className="flex items-center justify-between gap-3 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-gray-900">{s.subject}</p>
+                        {s.remarks ? (
+                          <p className="truncate text-xs text-gray-500">{s.remarks}</p>
+                        ) : null}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="font-semibold text-gray-900">
+                          {s.attendanceStatus === "absent"
+                            ? "Absent"
+                            : s.attendanceStatus === "exempt"
+                              ? "Exempt"
+                              : `${s.marksObtained}/${s.maxMarks}`}
+                        </span>
+                        <span className="rounded-md bg-white px-2 py-0.5 text-xs font-bold text-gray-700 ring-1 ring-gray-200">
+                          {s.gradeLetter || "—"}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            ))
+          )}
+        </div>
+      ) : null}
 
       {tab === "transport" ? (
         <Card className="rounded-2xl p-5">
