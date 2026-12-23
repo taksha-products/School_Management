@@ -144,7 +144,7 @@ orgClassesRouter.put(
     const ref = parseClassRef(ctx.gradeConfig, body.grade, body.section);
     if (!ref) return badRequest(res, "Choose one of the school's classes");
 
-    const where = { organizationId: ctx.orgId, academicYear: ctx.academicYear, ...ref, kind: "classTeacher" };
+    const where = { organizationId: ctx.orgId, academicYear: ctx.academicYear, ...ref, kind: "classTeacher" as const };
     if (body.teacherId === null || body.teacherId === "") {
       await ClassAssignment.deleteOne(where);
       res.json({ success: true, data: null, message: `Class teacher removed from ${classLabel(ref)}` });
