@@ -70,7 +70,7 @@ transportRouter.get(
     }
     if (search) {
       const students = await Student.find({
-        organizationId: filter.organizationId,
+        organizationId: filter.organizationId as Types.ObjectId,
         $or: [{ name: { $regex: search, $options: "i" } }, { grade: { $regex: search, $options: "i" } }]
       }).select("_id");
       filter.studentId = { $in: students };
