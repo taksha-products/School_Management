@@ -7,6 +7,7 @@ import { requireOrgScope } from "../middleware/requireOrgScope";
 import { isOrgFeatureEnabled, requireFeature } from "../middleware/featureFlag";
 import { canAccessOrg, isParent } from "../middleware/roleCheck";
 import { Bus } from "../models/Bus";
+import { FeePayment } from "../models/FeePayment";
 import { COMPLETED_PAYMENT_FILTER, SchoolFeePayment } from "../models/SchoolFeePayment";
 import { Student } from "../models/Student";
 import { StudentTransport } from "../models/StudentTransport";
@@ -32,6 +33,8 @@ import {
   buildReceiptView,
   buildStudentFeeLedgerView
 } from "../services/schoolFeeService";
+import { buildStudentMarksReport } from "../services/marksService";
+import { loadSchoolContext } from "../services/classAccess";
 import { asyncHandler } from "../utils/asyncHandler";
 import { getScopedOrganizationId, orgFilter } from "../utils/orgFilter";
 import { monthRange, schoolToday } from "../utils/schoolDate";
@@ -512,6 +515,99 @@ parentRouter.patch(
       const message = error instanceof Error ? error.message : "Unable to update profile";
       res.status(400).json({ success: false, data: null, message });
     }
+  })
+);
+
+parentRouter.get(
+  "/children/:studentId/transport-fees",
+  ...guard,
+  asyncHandler(async (req, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const studentId = String(req.params.studentId);
+    if (!assertParentChild(authReq, studentId)) {
+      res.status(403).json({ success: false, message: "Access denied" });
+      return;
+    }
+
+    const orgId = getScopedOrganizationId(authReq, res)!;
+    const academicYear =
+      typeof req.query.academicYear === "string" && req.query.academicYear.trim()
+        ? req.query.academicYear.trim()
+        : undefined;
+
+    const filter: Record<string, unknown> = {
+      organizationId: orgId,
+      studentId,
+      status: { $in: ["pending", "partial", "overdue"] }
+    };
+    if (academicYear) {
+      filter.academicYear = academicYear;
+    }
+
+    const [dues, transport] = await Promise.all([
+      FeePayment.find(filter).sort({ month: 1 }).lean(),
+      StudentTransport.findOne({
+        organizationId: orgId,
+        studentId,
+        isActive: true
+      })
+        .populate("busId", "busNumber routeName")
+        .lean()
+    ]);
+
+    const bus = transport?.busId as { busNumber?: string; routeName?: string } | null;
+
+    res.json({
+      success: true,
+      data: {
+        busNumber: bus?.busNumber,
+        routeName: bus?.routeName,
+        monthlyTransportFee: transport?.monthlyTransportFee ?? null,
+        dues: dues
+          .map((d) => ({
+            _id: String(d._id),
+            month: d.month,
+            academicYear: d.academicYear,
+            amount: d.amount,
+            amountPaid: d.amountPaid,
+            balance: Math.max(0, d.amount - d.amountPaid),
+            status: d.status
+          }))
+          .filter((d) => d.balance > 0)
+      }
+    });
+  })
+);
+
+parentRouter.get(
+  "/children/:studentId/marks",
+  ...guard,
+  asyncHandler(async (req, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const studentId = String(req.params.studentId);
+    if (!assertParentChild(authReq, studentId)) {
+      res.status(403).json({ success: false, message: "Access denied" });
+      return;
+    }
+
+    const orgId = getScopedOrganizationId(authReq, res)!;
+    const ctx = await loadSchoolContext(orgId);
+    const academicYear =
+      typeof req.query.academicYear === "string" && req.query.academicYear.trim()
+        ? req.query.academicYear.trim()
+        : ctx?.academicYear ?? `${new Date().getFullYear()}-${String((new Date().getFullYear() + 1) % 100).padStart(2, "0")}`;
+
+    const exams = await buildStudentMarksReport({
+      organizationId: orgId,
+      studentId,
+      academicYear,
+      publishedOnly: true
+    });
+
+    res.json({
+      success: true,
+      data: { academicYear, exams }
+    });
   })
 );
 

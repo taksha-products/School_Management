@@ -114,6 +114,8 @@ export interface OutstandingStudent {
   grade: string;
   totalDue: number;
   totalPaid: number;
+  schoolBalance?: number;
+  busBalance?: number;
   balance: number;
   overdueAmount: number;
 }

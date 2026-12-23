@@ -91,6 +91,43 @@ const ClassesPage = (): JSX.Element => {
   const [reason, setReason] = useState("");
   const [dialogError, setDialogError] = useState<string | null>(null);
 
+  // Bulk assign one teacher + one subject across multiple classes (e.g. Social to 5 classes)
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkTeacherId, setBulkTeacherId] = useState("");
+  const [bulkSubject, setBulkSubject] = useState("");
+  const [bulkClasses, setBulkClasses] = useState<string[]>([]);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+
+  const openBulk = (): void => {
+    setBulkTeacherId("");
+    setBulkSubject("");
+    setBulkClasses([]);
+    setBulkError(null);
+    setBulkOpen(true);
+  };
+
+  const bulkMutation = useMutation({
+    mutationFn: async () => {
+      const classes = bulkClasses.map((k) => {
+        const [grade, section = ""] = k.split("\u0000");
+        return { grade, section };
+      });
+      return (
+        await api.post<{ message?: string }>("/api/org/classes/subject-teachers/bulk", {
+          teacherId: bulkTeacherId,
+          subject: bulkSubject,
+          classes
+        })
+      ).data;
+    },
+    onSuccess: (res) => {
+      showToast("success", res.message ?? "Subject teacher assigned");
+      setBulkOpen(false);
+      refresh();
+    },
+    onError: (error) => setBulkError(apiError(error, "Could not assign subject teacher"))
+  });
+
   const openDialog = (next: Exclude<Dialog, null>): void => {
     setDialog(next);
     setTeacherId("");
@@ -136,6 +173,14 @@ const ClassesPage = (): JSX.Element => {
     <PageWrapper
       title="Class teachers"
       subtitle={data ? `Academic year ${data.academicYear}` : undefined}
+      action={
+        teachers.length > 0 && (data?.classes.length ?? 0) > 0 ? (
+          <Button variant="secondary" onClick={openBulk}>
+            <Plus className="mr-1.5 h-4 w-4" />
+            Bulk assign subject
+          </Button>
+        ) : undefined
+      }
     >
       {classesQuery.isLoading ? (
         <TableSkeleton rows={6} />
@@ -412,6 +457,103 @@ const ClassesPage = (): JSX.Element => {
               </label>
             </>
           )}
+        </div>
+      </Modal>
+      <Modal
+        isOpen={bulkOpen}
+        onClose={() => setBulkOpen(false)}
+        title="Assign subject teacher to multiple classes"
+        size="large"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setBulkOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={
+                bulkMutation.isPending ||
+                !bulkTeacherId ||
+                !bulkSubject.trim() ||
+                bulkClasses.length === 0
+              }
+              onClick={() => bulkMutation.mutate()}
+            >
+              {bulkMutation.isPending
+                ? "Assigning…"
+                : `Assign to ${bulkClasses.length} ${bulkClasses.length === 1 ? "class" : "classes"}`}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {bulkError && (
+            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {bulkError}
+            </p>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-gray-700">Teacher</label>
+              <select
+                className={inputClass}
+                value={bulkTeacherId}
+                onChange={(e) => setBulkTeacherId(e.target.value)}
+              >
+                <option value="">Select teacher…</option>
+                {teachers.map((t) => (
+                  <option key={t._id} value={t._id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-gray-700">Subject</label>
+              <input
+                list="bulk-subject-suggestions"
+                className={inputClass}
+                placeholder="e.g. Social Studies, Mathematics"
+                value={bulkSubject}
+                onChange={(e) => setBulkSubject(e.target.value)}
+              />
+              <datalist id="bulk-subject-suggestions">
+                {SUBJECT_SUGGESTIONS.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-gray-700">
+              Select classes ({bulkClasses.length} selected)
+            </label>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {(data?.classes ?? []).map((cls) => {
+                const k = `${cls.grade}\u0000${cls.section}`;
+                const active = bulkClasses.includes(k);
+                return (
+                  <button
+                    key={cls.label}
+                    type="button"
+                    onClick={() =>
+                      setBulkClasses((prev) =>
+                        prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]
+                      )
+                    }
+                    className={cn(
+                      "rounded-lg border px-2.5 py-2 text-xs font-semibold transition",
+                      active
+                        ? "border-primary bg-primary text-white"
+                        : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                    )}
+                  >
+                    Class {cls.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </Modal>
     </PageWrapper>

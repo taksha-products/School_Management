@@ -53,7 +53,8 @@ export const adminNav: AdminNavItem[] = [
     children: [
       { label: "Attendance today", href: "/admin/attendance" },
       { label: "Monthly summary", href: "/admin/attendance-summary" },
-      { label: "Class teachers", href: "/admin/classes" }
+      { label: "Class teachers", href: "/admin/classes" },
+      { label: "Exams & Marks", href: "/admin/exams" }
     ]
   },
   {

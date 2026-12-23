@@ -7,6 +7,7 @@ import { orgScope } from "../middleware/orgScope";
 import { requireOrgScope } from "../middleware/requireOrgScope";
 import { canAccessOrg, isSuperAdminOrOrgStaff } from "../middleware/roleCheck";
 import { FeeLedger } from "../models/FeeLedger";
+import { FeePayment } from "../models/FeePayment";
 import { SchoolFeePayment } from "../models/SchoolFeePayment";
 import { Student } from "../models/Student";
 import {
@@ -312,6 +313,8 @@ schoolFeesRouter.get(
         grade: string;
         totalDue: number;
         totalPaid: number;
+        schoolBalance: number;
+        busBalance: number;
         balance: number;
         overdueAmount: number;
       }
@@ -338,6 +341,8 @@ schoolFeesRouter.get(
           grade: student.grade,
           totalDue: 0,
           totalPaid: 0,
+          schoolBalance: 0,
+          busBalance: 0,
           balance: 0,
           overdueAmount: 0
         });
@@ -346,9 +351,52 @@ schoolFeesRouter.get(
       row.totalDue += entry.amountDue;
       row.totalPaid += entry.amountPaid;
       const bal = Math.max(0, entry.amountDue + entry.lateFee - entry.amountPaid);
+      row.schoolBalance += bal;
       row.balance += bal;
       if (entry.status === "overdue") {
         row.overdueAmount += bal;
+      }
+    }
+
+    // Include bus / transport fees when not filtering to a specific school fee head
+    if (!feeHeadName) {
+      const busPayments = await FeePayment.find({
+        organizationId: new Types.ObjectId(orgId),
+        academicYear
+      }).populate("studentId", "name grade");
+
+      for (const bp of busPayments) {
+        const student = bp.studentId as unknown as {
+          _id: Types.ObjectId;
+          name: string;
+          grade: string;
+        } | null;
+        if (!student) continue;
+        if (grade && student.grade !== grade) continue;
+
+        const key = student._id.toString();
+        if (!byStudent.has(key)) {
+          byStudent.set(key, {
+            studentId: key,
+            studentName: student.name,
+            grade: student.grade,
+            totalDue: 0,
+            totalPaid: 0,
+            schoolBalance: 0,
+            busBalance: 0,
+            balance: 0,
+            overdueAmount: 0
+          });
+        }
+        const row = byStudent.get(key)!;
+        row.totalDue += bp.amount;
+        row.totalPaid += bp.amountPaid;
+        const bal = Math.max(0, bp.amount - bp.amountPaid);
+        row.busBalance += bal;
+        row.balance += bal;
+        if (bp.status === "overdue") {
+          row.overdueAmount += bal;
+        }
       }
     }
 

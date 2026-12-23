@@ -54,7 +54,7 @@ export const CollectSchoolAdvanceModal = ({
   });
 
   const rows = useMemo(() => ledgerToAdvanceRows(ledgerQuery.data), [ledgerQuery.data]);
-  const selectableRows = rows.filter((r) => r.selectable);
+  const selectableRows = useMemo(() => rows.filter((r) => r.selectable), [rows]);
 
   useEffect(() => {
     if (!isOpen) {

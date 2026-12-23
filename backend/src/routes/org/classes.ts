@@ -204,6 +204,68 @@ orgClassesRouter.post(
   })
 );
 
+/** POST /api/org/classes/subject-teachers/bulk { teacherId, subject, classes: [{ grade, section }] } */
+orgClassesRouter.post(
+  "/subject-teachers/bulk",
+  ...guard,
+  asyncHandler(async (req, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const ctx = await loadSchoolContext(getScopedOrganizationId(authReq, res)!);
+    if (!ctx) return notFound(res, "School not found");
+
+    const body = req.body as {
+      teacherId?: unknown;
+      subject?: unknown;
+      classes?: Array<{ grade?: unknown; section?: unknown }>;
+    };
+    const teacherId = typeof body.teacherId === "string" ? body.teacherId.trim() : "";
+    const subject = typeof body.subject === "string" ? body.subject.trim() : "";
+    if (!subject || subject.length > 60) {
+      return badRequest(res, "Enter a subject name (up to 60 characters)");
+    }
+    if (!(await isActiveTeacher(ctx.orgId, teacherId))) {
+      return badRequest(res, "Choose an active staff member with the Teacher role", "NOT_A_TEACHER");
+    }
+    if (!Array.isArray(body.classes) || body.classes.length === 0) {
+      return badRequest(res, "Select at least one class");
+    }
+
+    let added = 0;
+    let skipped = 0;
+    for (const item of body.classes) {
+      const ref = parseClassRef(ctx.gradeConfig, item.grade, item.section);
+      if (!ref) continue;
+      try {
+        await ClassAssignment.create({
+          organizationId: ctx.orgId,
+          academicYear: ctx.academicYear,
+          ...ref,
+          teacherId,
+          kind: "subjectTeacher",
+          subject,
+          createdBy: authReq.user!.userId
+        });
+        added += 1;
+      } catch (error) {
+        if ((error as { code?: number }).code === 11000) {
+          skipped += 1;
+        } else {
+          throw error;
+        }
+      }
+    }
+
+    res.status(201).json({
+      success: true,
+      data: { added, skipped },
+      message:
+        added > 0
+          ? `Assigned ${subject} to ${added} ${added === 1 ? "class" : "classes"}${skipped ? ` (${skipped} already assigned)` : ""}`
+          : "Already assigned to all selected classes"
+    });
+  })
+);
+
 /** DELETE /api/org/classes/subject-teachers/:id */
 orgClassesRouter.delete(
   "/subject-teachers/:id",

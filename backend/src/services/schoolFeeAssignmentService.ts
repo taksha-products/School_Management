@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 
+import { FeeLedger } from "../models/FeeLedger";
 import type { IFeeStructure } from "../models/FeeStructure";
 import { FeeStructure } from "../models/FeeStructure";
 import { Student } from "../models/Student";
@@ -23,6 +24,97 @@ export interface AssignFeeStructureResult {
   assigned: number;
   skipped: number;
   ledgerEntriesCreated: number;
+}
+
+/**
+ * Finds the active FeeStructure matching a student's grade + academicYear and
+ * assigns it (generating FeeLedger entries). No-op if no matching structure exists.
+ */
+export async function autoAssignGradeFeeStructure(params: {
+  organizationId: string | Types.ObjectId;
+  studentId: Types.ObjectId;
+  grade: string;
+  academicYear: string;
+}): Promise<{ feeStructureName: string; ledgerEntries: number } | null> {
+  const orgId = new Types.ObjectId(String(params.organizationId));
+  const grade = params.grade.trim();
+  const academicYear = params.academicYear.trim();
+  if (!grade || !academicYear) return null;
+
+  const feeStructure = await FeeStructure.findOne({
+    organizationId: orgId,
+    academicYear,
+    isActive: true,
+    applicableGrades: grade
+  }).sort({ updatedAt: -1 });
+
+  if (!feeStructure) return null;
+
+  const result = await assignFeeStructureToStudents(
+    orgId,
+    feeStructure,
+    [params.studentId],
+    academicYear
+  );
+
+  return {
+    feeStructureName: feeStructure.name,
+    ledgerEntries: result.ledgerEntries
+  };
+}
+
+/**
+ * Reassigns a student's fee structure for an academic year.
+ * Removes unpaid (amountPaid === 0) ledger entries from the previous structure while
+ * preserving any paid/partially-paid rows, then generates entries for the new structure.
+ */
+export async function reassignStudentFeeStructure(params: {
+  organizationId: string | Types.ObjectId;
+  studentId: Types.ObjectId;
+  feeStructureId: string;
+  academicYear: string;
+}): Promise<{ feeStructureName: string; ledgerEntries: number } | null> {
+  if (!Types.ObjectId.isValid(params.feeStructureId)) return null;
+  const orgId = new Types.ObjectId(String(params.organizationId));
+  const academicYear = params.academicYear.trim();
+  if (!academicYear) return null;
+
+  const feeStructure = await FeeStructure.findOne({
+    _id: new Types.ObjectId(params.feeStructureId),
+    organizationId: orgId,
+    isActive: true
+  });
+  if (!feeStructure) return null;
+
+  const existing = await StudentFeeAssignment.findOne({
+    organizationId: orgId,
+    studentId: params.studentId,
+    academicYear
+  }).lean();
+
+  if (existing && String(existing.feeStructureId) === String(feeStructure._id)) {
+    return { feeStructureName: feeStructure.name, ledgerEntries: 0 };
+  }
+
+  // Clear unpaid ledger entries from the previous structure so old dues don't remain.
+  await FeeLedger.deleteMany({
+    organizationId: orgId,
+    studentId: params.studentId,
+    academicYear,
+    amountPaid: 0
+  });
+
+  const result = await assignFeeStructureToStudents(
+    orgId,
+    feeStructure,
+    [params.studentId],
+    academicYear
+  );
+
+  return {
+    feeStructureName: feeStructure.name,
+    ledgerEntries: result.ledgerEntries
+  };
 }
 
 function parseAssignRequest(body: AssignFeeStructureRequest): {
